@@ -87,6 +87,8 @@ pub struct Entry {
     /// The pack can hold a version for each accent.
     pub can_follow_accent: bool,
     pub follows_accent: bool,
+    /// Made in Pictogram from a background and a logo.
+    pub built: bool,
     /// Other folders that hold the same icon at another size.
     pub other_sizes: Vec<IconId>,
     search: String,
@@ -123,9 +125,19 @@ pub fn installed_apps() -> InstalledApps {
     apps
 }
 
+/// Where a new app icon goes: the best folder for apps.
+pub fn home_for_apps(pack: &Pack) -> Option<String> {
+    let index = pack.index();
+    let dirs = index.directories().into_iter().map(|d| (d, index.dir_info(d)));
+    dirs.filter(|(dir, info)| Category::of(dir, &info.context) == Category::Apps)
+        .max_by_key(|(dir, info)| (info.scalable, info.size, std::cmp::Reverse(dir.to_string())))
+        .map(|(dir, _)| dir.to_owned())
+}
+
 pub fn build(pack: &Pack, apps: &InstalledApps) -> Vec<Entry> {
     let (light, dark) = (pack.light_view(), pack.dark_view());
     let unsaved = pack.unsaved();
+    let built = pack.built();
     let is_unsaved = |view: &pictogram_core::View, id: &IconId| view.path(id).is_some_and(|p| unsaved.contains(p));
     let mut groups: HashMap<(Category, String), Vec<(u32, Drawing)>> = HashMap::new();
     let dirs: HashMap<String, _> =
@@ -166,6 +178,7 @@ pub fn build(pack: &Pack, apps: &InstalledApps) -> Vec<Entry> {
                 unsaved: is_unsaved(&light, &drawing.id) || is_unsaved(&dark, &drawing.id),
                 can_follow_accent: pack.can_follow_accent(&drawing.id.dir),
                 follows_accent: pack.follows_accent(&drawing.id),
+                built: built.contains(&drawing.id),
                 other_sizes: sizes.map(|d| d.id).collect(),
                 installed: app.is_some(),
                 id: drawing.id,
@@ -177,24 +190,19 @@ pub fn build(pack: &Pack, apps: &InstalledApps) -> Vec<Entry> {
         })
         .collect();
 
-    // Where a new app icon would go: the best folder for apps.
-    let home = dirs
-        .iter()
-        .filter(|(dir, info)| Category::of(dir, &info.context) == Category::Apps)
-        .max_by_key(|(dir, info)| (info.scalable, info.size, std::cmp::Reverse(dir.as_str())))
-        .map(|(dir, _)| dir);
-    if let Some(home) = home {
+    if let Some(home) = home_for_apps(pack) {
         entries.extend(apps.iter().filter(|(icon, _)| !covered.contains(*icon)).map(|(icon, title)| Entry {
-            id: IconId::new(home, format!("{icon}.svg")),
+            id: IconId::new(&*home, format!("{icon}.svg")),
             title: title.clone(),
             category: Category::Apps,
             aliases: Vec::new(),
             light: None,
-            dark: if pack.can_be_dark(home) { DarkSide::Missing } else { DarkSide::Shared },
+            dark: if pack.can_be_dark(&home) { DarkSide::Missing } else { DarkSide::Shared },
             installed: true,
             unsaved: false,
             can_follow_accent: false,
             follows_accent: false,
+            built: false,
             other_sizes: Vec::new(),
             search: format!("{} {}", title.to_lowercase(), icon.to_lowercase()),
         }));

@@ -1,15 +1,32 @@
 //! `pictogram.toml` in the pack's own folder: choices that can't be read back
 //! from the icons themselves. Comments and order survive edits.
 
-use toml_edit::{value, Array, DocumentMut, Item, Table};
+use toml_edit::{value, Array, DocumentMut, InlineTable, Item, Table};
 
-use crate::{AccentRule, Error, HueRange, IconId, Result};
+use crate::{AccentRule, Background, BuildSide, Recipe, Error, HueRange, IconId, Result};
 
 pub const SETTINGS_FILE: &str = "pictogram.toml";
 
 #[derive(Clone, Debug, Default)]
 pub struct Settings {
     doc: DocumentMut,
+}
+
+fn numeric(value: &toml_edit::Value) -> Option<f64> {
+    value.as_float().or(value.as_integer().map(|i| i as f64)).filter(|n| n.is_finite())
+}
+
+fn build_side(item: &Item) -> Option<BuildSide> {
+    let background = item.get("background")?;
+    let background = match background.as_str() {
+        Some(name) => Background::Template(name.to_owned()),
+        None => {
+            let colors = background.as_array()?;
+            let color = |i| colors.get(i).and_then(|c| c.as_str()).map(str::to_owned);
+            Background::Colors { top: color(0)?, bottom: color(1)? }
+        }
+    };
+    Some(BuildSide { background, logo_color: item.get("logo").and_then(Item::as_str).map(str::to_owned) })
 }
 
 fn key(id: &IconId) -> String {
@@ -28,7 +45,7 @@ impl Settings {
             "swap" => Some(AccentRule::Swap),
             "hue" => {
                 let hues = table.get("hues")?.as_array()?;
-                let number = |item: Option<&toml_edit::Value>| item.and_then(|v| v.as_float().or(v.as_integer().map(|i| i as f64)));
+                let number = |item: Option<&toml_edit::Value>| item.and_then(numeric);
                 Some(AccentRule::Hue(HueRange {
                     from: number(hues.get(0))?.clamp(0.0, 360.0),
                     to: number(hues.get(1))?.clamp(0.0, 360.0),
@@ -40,15 +57,6 @@ impl Settings {
     }
 
     pub fn set_accent_rule(&mut self, id: &IconId, rule: AccentRule) {
-        if self.doc.is_empty() && self.doc.trailing().as_str().is_none_or(str::is_empty) {
-            self.doc.decor_mut().set_prefix("# Choices made in Pictogram for this icon pack.\n\n");
-        }
-        let accents = self.doc.entry("accents").or_insert_with(|| {
-            let mut table = Table::new();
-            table.set_implicit(true);
-            Item::Table(table)
-        });
-        let Some(accents) = accents.as_table_like_mut() else { return };
         let mut table = Table::new();
         match rule {
             AccentRule::Off => table["method"] = value("off"),
@@ -62,7 +70,70 @@ impl Settings {
                 table["saturation"] = value((range.saturation * 100.0).round() / 100.0);
             }
         }
-        accents.insert(&key(id), Item::Table(table));
+        self.insert("accents", id, table);
+    }
+
+    fn insert(&mut self, section: &str, id: &IconId, table: Table) {
+        if self.doc.is_empty() && self.doc.trailing().as_str().is_none_or(str::is_empty) {
+            self.doc.decor_mut().set_prefix("# Choices made in Pictogram for this icon pack.\n\n");
+        }
+        let items = self.doc.entry(section).or_insert_with(|| {
+            let mut table = Table::new();
+            table.set_implicit(true);
+            Item::Table(table)
+        });
+        if let Some(items) = items.as_table_like_mut() {
+            items.insert(&key(id), Item::Table(table));
+        }
+    }
+
+    /// How an icon was built from a background and a logo.
+    pub fn recipe(&self, id: &IconId) -> Option<Recipe> {
+        let table = self.doc.get("built")?.get(key(id))?;
+        let number = |name: &str| numeric(table.get(name)?.as_value()?);
+        let crop = table.get("crop").and_then(Item::as_array).map(|a| a.iter().filter_map(numeric).collect::<Vec<_>>());
+        Some(Recipe {
+            light: build_side(table.get("light")?)?,
+            dark: table.get("dark").and_then(build_side),
+            size: number("size")?.clamp(0.05, 2.0),
+            x: number("x").unwrap_or(0.0).clamp(-64.0, 64.0),
+            y: number("y").unwrap_or(0.0).clamp(-64.0, 64.0),
+            crop: crop.and_then(|c| <[f64; 4]>::try_from(c).ok()),
+        })
+    }
+
+    pub fn built(&self) -> impl Iterator<Item = IconId> + '_ {
+        let keys = self.doc.get("built").and_then(Item::as_table_like).into_iter().flat_map(|t| t.iter());
+        keys.filter_map(|(key, _)| format!("{key}.svg").parse().ok())
+    }
+
+    pub fn set_recipe(&mut self, id: &IconId, recipe: &Recipe) {
+        let side = |side: &BuildSide| {
+            let mut table = InlineTable::new();
+            match &side.background {
+                Background::Template(name) => drop(table.insert("background", name.as_str().into())),
+                Background::Colors { top, bottom } => {
+                    table.insert("background", Array::from_iter([top.as_str(), bottom.as_str()]).into());
+                }
+            }
+            if let Some(color) = &side.logo_color {
+                table.insert("logo", color.as_str().into());
+            }
+            value(table)
+        };
+        let short = |n: f64| (n * 1000.0).round() / 1000.0;
+        let mut table = Table::new();
+        table["light"] = side(&recipe.light);
+        if let Some(dark) = &recipe.dark {
+            table["dark"] = side(dark);
+        }
+        table["size"] = value(short(recipe.size));
+        table["x"] = value(short(recipe.x));
+        table["y"] = value(short(recipe.y));
+        if let Some(crop) = recipe.crop {
+            table["crop"] = value(Array::from_iter(crop));
+        }
+        self.insert("built", id, table);
     }
 }
 

@@ -8,8 +8,11 @@ use std::{
 };
 
 use crate::{
-    error::IoContext, find_accent, recolor::{self, AccentRule}, settings::{Settings, SETTINGS_FILE}, tree::Tree, Error, IconId, IndexTheme, Layer, Layout, Node, Resolution, Result, Role, Variant, View,
+    error::IoContext, find_accent, recolor::{self, AccentRule}, settings::{Settings, SETTINGS_FILE}, tree::Tree, Error, BuildSide, Composer, IconId, IndexTheme, Layer, Recipe, Template, Layout, Node, Resolution, Result, Role, Variant, View,
 };
+
+/// Where backgrounds are looked for: one's own first, then Adwair's place.
+const TEMPLATE_DIRS: [&str; 2] = ["pictogram/templates", "make/templates"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
@@ -219,9 +222,19 @@ impl Pack {
     /// Gives a drawing a new picture. Every alias follows. On the dark side
     /// this also adds a dark version where there was none.
     pub fn replace(&mut self, id: &IconId, side: Side, svg: &[u8]) -> Result<ReplaceReport> {
+        let mut edits = Vec::new();
+        let report = self.replace_edits(id, side, svg, &mut edits)?;
+        self.apply(format!("Replace {}", report.names[0].name()), edits)?;
+        Ok(report)
+    }
+
+    fn replace_edits(&self, id: &IconId, side: Side, svg: &[u8], edits: &mut Vec<(String, Option<Content>)>) -> Result<ReplaceReport> {
         check_svg(svg)?;
         let light = self.light_view();
         let Resolution::Drawing(target) = light.resolve(id) else { return Err(Error::NoSuchIcon(id.clone())) };
+        if !target.file.to_ascii_lowercase().ends_with(".svg") {
+            return Err(Error::NotAnSvgIcon(target));
+        }
         let drawing = self.drawings().into_iter().find(|d| d.id == target).ok_or_else(|| Error::NoSuchIcon(id.clone()))?;
 
         let path = match side {
@@ -241,12 +254,12 @@ impl Pack {
             // The dark icon's own name, which the link above may have led to.
             Side::Dark => IconId::new(target.dir.clone(), path.rsplit('/').next().unwrap_or(&target.file)),
         };
-        let mut edits = vec![(path, Some(Content::File(svg.into())))];
+        edits.push((path, Some(Content::File(svg.into()))));
         let mut outdated_accents = Vec::new();
         let mut accent_unmatched = false;
         if let Some(rule) = self.accent_rule(&target) {
             let text = std::str::from_utf8(svg).expect("checked above");
-            outdated_accents = self.accent_edits(&written, side, rule, Some(text), &mut edits);
+            outdated_accents = self.accent_edits(&written, side, rule, Some(text), edits);
             accent_unmatched = rule != AccentRule::Off && recolor::matching_colors(text, rule).is_empty();
             // Adwair's generator starts from a copy of its own. Keep it current
             // so that running it later doesn't bring the old picture back.
@@ -256,9 +269,82 @@ impl Pack {
             }
         }
 
-        self.apply(format!("Replace {}", target.name()), edits)?;
         let names = std::iter::once(drawing.id).chain(drawing.aliases).collect();
         Ok(ReplaceReport { names, outdated_accents, accent_unmatched })
+    }
+
+    // ---- Building from a background and a logo
+
+    /// Everything needed to draw built icons: the pack's own backgrounds.
+    pub fn composer(&self) -> Composer {
+        let mut templates: Vec<Template> = Vec::new();
+        for dir in TEMPLATE_DIRS {
+            for (file, _) in self.tree.children(dir).filter(|(_, n)| matches!(n, Node::File)) {
+                let Some(name) = file.strip_suffix(".svg").filter(|n| !templates.iter().any(|t| t.name == *n)) else { continue };
+                let svg = self.read(&format!("{dir}/{file}")).ok().and_then(|b| String::from_utf8(b.to_vec()).ok());
+                templates.extend(svg.and_then(|svg| Template::new(name, &svg)));
+            }
+        }
+        Composer { templates }
+    }
+
+    /// Icons with a recipe.
+    pub fn built(&self) -> BTreeSet<IconId> {
+        self.settings().map(|s| s.built().collect()).unwrap_or_default()
+    }
+
+    /// How an icon was built, and its logo as it was given.
+    pub fn recipe(&self, id: &IconId) -> Option<(Recipe, String)> {
+        let Resolution::Drawing(id) = self.light_view().resolve(id) else { return None };
+        let recipe = self.settings().ok()?.recipe(&id)?;
+        match self.content(&logo_path(&id)).ok()?? {
+            Content::File(logo) => Some((recipe, String::from_utf8(logo.to_vec()).ok()?)),
+            Content::Link(_) => None,
+        }
+    }
+
+    /// Whether a built icon has been replaced or edited since, so that
+    /// building it again would lose something.
+    pub fn changed_since_built(&self, id: &IconId) -> bool {
+        let Some((recipe, logo)) = self.recipe(id) else { return false };
+        let composer = self.composer();
+        let same = |side: &BuildSide, view: View| {
+            let Resolution::Drawing(at) = view.resolve(id) else { return false };
+            let now = self.read(&view.entries[&at].path);
+            matches!((now, composer.compose(side, &recipe, &logo)), (Ok(now), Ok(built)) if *now == *built.as_bytes())
+        };
+        !same(&recipe.light, self.light_view()) || recipe.dark.as_ref().is_some_and(|d| !same(d, self.dark_view()))
+    }
+
+    /// Builds an icon, new or in place of the one that is there. The logo is
+    /// kept in the pack beside the recipe, so both can be changed later.
+    pub fn build(&mut self, id: &IconId, recipe: &Recipe, logo: &str) -> Result<()> {
+        let composer = self.composer();
+        let light = composer.compose(&recipe.light, recipe, logo)?;
+        let dark = recipe.dark.as_ref().map(|side| composer.compose(side, recipe, logo)).transpose()?;
+        let mut edits = Vec::new();
+        let id = match self.light_view().resolve(id) {
+            Resolution::Drawing(target) => {
+                self.replace_edits(&target, Side::Light, light.as_bytes(), &mut edits)?;
+                if let Some(dark) = &dark {
+                    self.replace_edits(&target, Side::Dark, dark.as_bytes(), &mut edits)?;
+                }
+                target
+            }
+            _ => {
+                let id = id.renamed(id.name())?;
+                if !id.file.ends_with(".svg") {
+                    return Err(Error::NotAnSvgIcon(id));
+                }
+                self.add_edits(&id, light.as_bytes(), dark.as_deref().map(str::as_bytes), &mut edits)?;
+                id
+            }
+        };
+        let mut settings = self.settings()?;
+        settings.set_recipe(&id, recipe);
+        edits.push((SETTINGS_FILE.to_owned(), Some(Content::File(settings.to_string().into_bytes().into()))));
+        edits.push((logo_path(&id), Some(Content::File(logo.as_bytes().into()))));
+        self.apply(format!("Build {}", id.name()), edits)
     }
 
     // ---- Accents
@@ -385,17 +471,23 @@ impl Pack {
     /// Adds a new drawing.
     pub fn add_icon(&mut self, id: &IconId, light: &[u8], dark: Option<&[u8]>) -> Result<()> {
         let id = id.renamed(id.name())?;
+        let mut edits = Vec::new();
+        self.add_edits(&id, light, dark, &mut edits)?;
+        self.apply(format!("Add {}", id.name()), edits)
+    }
+
+    fn add_edits(&self, id: &IconId, light: &[u8], dark: Option<&[u8]>, edits: &mut Vec<(String, Option<Content>)>) -> Result<()> {
         if !self.index.directories().contains(&id.dir.as_str()) {
-            return Err(Error::NoSuchIcon(id));
+            return Err(Error::NoSuchIcon(id.clone()));
         }
-        self.must_be_free(&id)?;
+        self.must_be_free(id)?;
         check_svg(light)?;
-        let mut edits = vec![(self.base_path(&id), Some(Content::File(light.into())))];
+        edits.push((self.base_path(id), Some(Content::File(light.into()))));
         if let Some(dark) = dark {
             check_svg(dark)?;
-            edits.push((self.dark_path(&id)?, Some(Content::File(dark.into()))));
+            edits.push((self.dark_path(id)?, Some(Content::File(dark.into()))));
         }
-        self.apply(format!("Add {}", id.name()), edits)
+        Ok(())
     }
 
     /// Makes `name` show the same drawing as `id`.
@@ -658,6 +750,10 @@ impl Pack {
     pub fn used_dirs(&self) -> BTreeSet<String> {
         self.light_view().ids().map(|id| id.dir.clone()).collect()
     }
+}
+
+fn logo_path(id: &IconId) -> String {
+    format!("pictogram/logos/{}/{}.svg", id.dir, id.name())
 }
 
 fn relative(dir: &str, target: &IconId) -> String {

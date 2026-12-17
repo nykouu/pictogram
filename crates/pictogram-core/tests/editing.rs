@@ -287,3 +287,85 @@ fn unreadable_settings_are_not_overwritten() {
     assert!(matches!(pack.set_accent_rule(&id(CALC), AccentRule::Off), Err(Error::BadSettings(_))));
     assert!(!pack.is_changed());
 }
+
+const LOGO: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"><path id=\"a\" fill=\"#f00\" d=\"M0 0h10v10z\"/></svg>";
+
+fn recipe(dark: bool) -> Recipe {
+    let side = |background| BuildSide { background, logo_color: None };
+    Recipe {
+        light: side(Background::Template("app-template-white".into())),
+        dark: dark.then(|| BuildSide { logo_color: Some("#ffffff".into()), ..side(Background::Colors { top: "#525252".into(), bottom: "#363636".into() }) }),
+        size: 0.7,
+        x: 1.5,
+        y: 0.0,
+        crop: Some([0.0, 1.0, 10.0, 8.0]),
+    }
+}
+
+fn open_with_template() -> (tempfile::TempDir, Pack) {
+    let dir = tempfile::tempdir().unwrap();
+    source_pack(dir.path());
+    put(dir.path(), "make/templates/app-template-white.svg", svg("white tile"));
+    let pack = Pack::open(dir.path()).unwrap();
+    (dir, pack)
+}
+
+#[test]
+fn a_built_icon_is_saved_with_what_it_was_built_from() {
+    let (d, mut pack) = open_with_template();
+    let new = id("apps/scalable/new.svg");
+    let before = snapshot(d.path());
+    pack.build(&new, &recipe(true), LOGO).unwrap();
+    pack.save().unwrap();
+    assert_eq!(
+        changed(&before, &snapshot(d.path())),
+        ["make/generator/dark/new.svg", "pictogram.toml", "pictogram/logos/apps/scalable/new.svg", "src/apps/scalable/new.svg"]
+    );
+    let mut pack = Pack::open(d.path()).unwrap();
+    assert_eq!(pack.recipe(&new).unwrap(), (recipe(true), LOGO.to_owned()));
+    assert!(!pack.changed_since_built(&new));
+    // Changing the recipe and nothing else is one step.
+    pack.build(&new, &Recipe { size: 0.5, ..recipe(true) }, LOGO).unwrap();
+    assert!(!pack.changed_since_built(&new));
+    pack.undo().unwrap();
+    assert!(!pack.is_changed());
+    pack.replace(&new, Side::Dark, &svg("by hand")).unwrap();
+    assert!(pack.changed_since_built(&new));
+}
+
+#[test]
+fn building_over_an_icon_keeps_its_names_and_accents() {
+    let (d, mut pack) = open_with_template();
+    pack.build(&id(KCALC), &recipe(false), LOGO).unwrap();
+    assert!(pack.recipe(&id(CALC)).is_some(), "the recipe belongs to the drawing, not the name");
+    pack.save().unwrap();
+    let read = |p: &str| fs::read_to_string(d.path().join(p)).unwrap();
+    assert!(read("src/apps/scalable/calc.svg").contains("pictogram-logo"));
+    assert!(read("make/generator/apps/teal/calc.svg").contains("pictogram-logo"));
+    assert!(!read("make/generator/dark/calc.svg").contains("pictogram-logo"), "no dark side was asked for");
+}
+
+#[test]
+fn a_recipe_that_cannot_work_changes_nothing() {
+    let (_d, mut pack) = open();
+    let new = id("apps/scalable/new.svg");
+    assert!(matches!(pack.build(&new, &recipe(true), LOGO), Err(Error::NoSuchTemplate(_))));
+    assert!(matches!(pack.build(&id("nowhere/x.svg"), &Recipe { light: recipe(true).dark.unwrap(), ..recipe(false) }, LOGO), Err(Error::NoSuchIcon(_))));
+    assert!(!pack.is_changed() && pack.undo_label().is_none());
+}
+
+#[test]
+fn exports_leave_out_what_only_pictogram_needs() {
+    let dir = tempfile::tempdir().unwrap();
+    put(dir.path(), "index.theme", INDEX);
+    put(dir.path(), "apps/scalable/a.svg", svg("a"));
+    put(dir.path(), "apps/scalable/b.png", "\u{89}PNG");
+    let mut pack = Pack::open(dir.path()).unwrap();
+    assert!(matches!(pack.replace(&id("apps/scalable/b.png"), Side::Light, &svg("x")), Err(Error::NotAnSvgIcon(_))));
+    let plain = Recipe { light: recipe(true).dark.unwrap(), ..recipe(false) };
+    pack.build(&id("apps/scalable/new.svg"), &plain, LOGO).unwrap();
+    let out = tempfile::tempdir().unwrap();
+    pack.export(out.path(), &ExportOptions { name: "X".into(), ..Default::default() }).unwrap();
+    let files: Vec<_> = snapshot(out.path()).into_keys().collect();
+    assert_eq!(files, ["X/apps/scalable/a.svg", "X/apps/scalable/b.png", "X/apps/scalable/new.svg", "X/index.theme"]);
+}

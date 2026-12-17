@@ -36,6 +36,7 @@ mod imp {
         pub dark_buttons: gtk::Box,
         pub editor: gtk::MenuButton,
         pub hint: gtk::Label,
+        pub build: adw::ActionRow,
         pub accent: adw::ActionRow,
         pub accent_list: gtk::ListBox,
         pub names: adw::PreferencesGroup,
@@ -68,6 +69,7 @@ mod imp {
                 dark_buttons: gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build(),
                 editor: gtk::MenuButton::builder().halign(gtk::Align::Center).css_classes(["flat", "caption-button"]).build(),
                 hint: wrapped().css_classes(["caption", "dim-label"]).build(),
+                build: adw::ActionRow::builder().title("Build From a Logo").activatable(true).action_name("win.build").build(),
                 accent: adw::ActionRow::builder().title("Accent Color").activatable(true).action_name("win.accent").build(),
                 accent_list: gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build(),
                 names: adw::PreferencesGroup::builder().title("Names").build(),
@@ -171,6 +173,8 @@ impl Details {
         buttons.append(&imp.editor);
         buttons.append(&imp.hint);
         self.update_editor();
+        imp.build.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+        imp.accent_list.append(&imp.build);
         imp.accent.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
         imp.accent_list.append(&imp.accent);
         imp.names.add(&imp.name_list);
@@ -289,7 +293,15 @@ impl Details {
             n => format!("This pack has {n} more sizes of this icon. Replacing changes only this one"),
         });
 
-        imp.accent_list.set_visible(entry.can_follow_accent);
+        let app = entry.category == crate::catalog::Category::Apps && entry.id.file.ends_with(".svg");
+        imp.accent_list.set_visible(entry.can_follow_accent || app);
+        imp.accent.set_visible(entry.can_follow_accent);
+        imp.build.set_visible(app);
+        imp.build.set_subtitle(match (entry.built, entry.in_pack()) {
+            (true, _) => "Change its background, logo or size",
+            (false, true) => "Start over with a background and a logo",
+            (false, false) => "Put a logo on a background",
+        });
         imp.accent.set_subtitle(if entry.follows_accent { "Changes with the accent" } else { "Same in every accent" });
         imp.names.set_visible(entry.in_pack());
         imp.count.set_label(&entry.names().to_string());

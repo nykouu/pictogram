@@ -356,7 +356,7 @@ fn property<'a>(node: roxmltree::Node<'a, '_>, name: &str) -> Option<&'a str> {
 
 // ---- Text
 
-fn whole_hex(value: &str) -> Option<String> {
+pub(crate) fn whole_hex(value: &str) -> Option<String> {
     let digits = value.strip_prefix('#')?;
     (matches!(digits.len(), 3 | 6) && digits.bytes().all(|b| b.is_ascii_hexdigit())).then(|| long_hex(digits))
 }
@@ -382,7 +382,7 @@ fn visit_colors(text: &str, mut f: impl FnMut(std::ops::Range<usize>, String)) {
     }
 }
 
-fn replace_colors(text: &str, map: &HashMap<String, String>) -> String {
+pub(crate) fn replace_colors(text: &str, map: &HashMap<String, String>) -> String {
     let mut out = String::with_capacity(text.len());
     let mut done = 0;
     visit_colors(text, |place, color| {
@@ -397,7 +397,7 @@ fn replace_colors(text: &str, map: &HashMap<String, String>) -> String {
 }
 
 /// Writes `rgb(1, 2, 3)` as `#010203`.
-fn spell_as_hex(text: &str) -> String {
+pub(crate) fn spell_as_hex(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(at) = rest.as_bytes().windows(4).position(|w| w.eq_ignore_ascii_case(b"rgb(")) {
@@ -445,6 +445,11 @@ fn rgb(hex: &str) -> [u8; 3] {
 fn with_white(hex: &str, amount: f64) -> String {
     let [r, g, b] = rgb(hex).map(|c| (f64::from(c) + (255.0 - f64::from(c)) * amount).round_ties_even() as u8);
     format!("#{r:02x}{g:02x}{b:02x}")
+}
+
+/// How light a color looks, 0 to 1.
+pub(crate) fn luminance(hex: &str) -> f64 {
+    oklab(hex)[0]
 }
 
 /// Degrees, and 0 to 1.

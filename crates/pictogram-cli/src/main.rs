@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
-use pictogram_core::{AccentRule, Drawing, HueRange, ExportOptions, IconId, LayoutKind, Pack, Side, View};
+use pictogram_core::{AccentRule, Background, BuildSide, Drawing, HueRange, ExportOptions, IconId, LayoutKind, Pack, Recipe, Side, View};
 
 /// Inspect, edit and export Linux icon packs
 #[derive(Parser)]
@@ -36,6 +36,28 @@ enum Command {
         /// Replace or add the dark version
         #[arg(long)]
         dark: bool,
+    },
+    /// List the backgrounds that icons can be built on
+    Backgrounds { pack: PathBuf },
+    /// Build an icon from a background and a logo, new or in place of another
+    Build {
+        pack: PathBuf,
+        icon: String,
+        logo: PathBuf,
+        /// A background's name, or two colors from top to bottom such as #62a0ea,#1c71d8
+        #[arg(long, value_parser = background)]
+        background: Background,
+        /// Background of the dark version. Without it, only the light one is built
+        #[arg(long, value_parser = background)]
+        dark_background: Option<Background>,
+        /// Draw the logo in one color, such as #ffffff
+        #[arg(long)]
+        logo_color: Option<String>,
+        #[arg(long, requires = "dark_background")]
+        dark_logo_color: Option<String>,
+        /// Size of the logo in percent of the background
+        #[arg(long, default_value_t = 70.0)]
+        size: f64,
     },
     /// Make another name show the same icon
     AddName { pack: PathBuf, icon: String, name: String },
@@ -85,6 +107,13 @@ fn hues(text: &str) -> Result<(f64, f64), String> {
     parts.filter(|(a, b)| (0.0..=360.0).contains(a) && (0.0..=360.0).contains(b)).ok_or("give two hues from 0 to 360, such as 195-240".into())
 }
 
+fn background(text: &str) -> Result<Background, String> {
+    Ok(match text.split_once(',') {
+        Some((top, bottom)) => Background::Colors { top: top.trim().to_owned(), bottom: bottom.trim().to_owned() },
+        None => Background::Template(text.to_owned()),
+    })
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Info { pack } => info(&Pack::open(pack)?),
@@ -116,6 +145,22 @@ fn main() -> Result<()> {
             if !report.outdated_accents.is_empty() {
                 println!("still the old picture in: {}", report.outdated_accents.join(", "));
             }
+        }
+        Command::Backgrounds { pack } => Pack::open(pack)?.composer().templates.iter().for_each(|t| println!("{}\t{}", t.name, t.title)),
+        Command::Build { pack, icon, logo, background, dark_background, logo_color, dark_logo_color, size } => {
+            let mut pack = Pack::open(pack)?;
+            let text = std::fs::read_to_string(&logo).with_context(|| logo.display().to_string())?;
+            let id = pack.find(&icon).map_or_else(|| IconId::new("apps/scalable", format!("{icon}.svg")), |(id, _)| id);
+            let recipe = Recipe {
+                light: BuildSide { background, logo_color },
+                dark: dark_background.map(|background| BuildSide { background, logo_color: dark_logo_color }),
+                size: (size / 100.0).clamp(0.05, 2.0),
+                x: 0.0,
+                y: 0.0,
+                crop: None,
+            };
+            pack.build(&id, &recipe, &text)?;
+            save(&mut pack)?;
         }
         Command::AddName { pack, icon, name } => {
             let mut pack = Pack::open(pack)?;

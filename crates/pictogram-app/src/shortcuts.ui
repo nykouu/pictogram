@@ -17,6 +17,8 @@
           <object class="GtkShortcutsGroup">
             <property name="title">Icons</property>
             <child><object class="GtkShortcutsShortcut"><property name="title">Search</property><property name="accelerator">&lt;Control&gt;f</property></object></child>
+            <child><object class="GtkShortcutsShortcut"><property name="title">New Icon</property><property name="accelerator">&lt;Control&gt;n</property></object></child>
+            <child><object class="GtkShortcutsShortcut"><property name="title">Build Icon</property><property name="accelerator">&lt;Control&gt;b</property></object></child>
             <child><object class="GtkShortcutsShortcut"><property name="title">Replace Icon</property><property name="accelerator">&lt;Control&gt;r</property></object></child>
             <child><object class="GtkShortcutsShortcut"><property name="title">Edit Icon</property><property name="accelerator">&lt;Control&gt;e</property></object></child>
             <child><object class="GtkShortcutsShortcut"><property name="title">Undo</property><property name="accelerator">&lt;Control&gt;z</property></object></child>

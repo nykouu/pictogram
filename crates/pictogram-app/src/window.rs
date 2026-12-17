@@ -10,6 +10,7 @@ use gtk::{gdk, gio, glib, CompositeTemplate};
 use pictogram_core::{AccentRule, IconId, Pack, ReplaceReport, Side};
 
 use crate::{
+    build_dialog,
     catalog::{self, Category, DarkSide, Entry, IconItem, InstalledApps},
     details::Details,
     editing::{self, Editing},
@@ -212,6 +213,8 @@ impl Window {
             entry("edit", |w| w.edit(Side::Light)),
             entry("add-name", |w| w.ask_for_name()),
             entry("accent", |w| w.choose_accent()),
+            entry("new-icon", |w| w.build(None)),
+            entry("build", |w| w.build(w.selected())),
         ]);
         let named = |name: &str, run: fn(&Self, IconId)| {
             gio::ActionEntry::builder(name)
@@ -841,6 +844,79 @@ impl Window {
         }
     }
 
+    /// Builds an icon from a background and a logo: `item`, or a new one.
+    fn build(&self, item: Option<IconItem>) {
+        let known = item.map(|i| (i.entry().id.clone(), i.entry().title.clone()));
+        let subject = {
+            let pack = self.imp().pack.borrow();
+            let Some(pack) = &*pack else { return };
+            let Some(home) = catalog::home_for_apps(pack) else { return self.say("This pack has no folder for app icons") };
+            let dir = known.as_ref().map_or(home.as_str(), |(id, _)| id.dir.as_str());
+            let recipe = known.as_ref().and_then(|(id, _)| pack.recipe(id));
+            // Installed apps come first, so these are icons the user knows.
+            let others = self.items().filter_map(|i| {
+                let e = i.entry();
+                let same = known.as_ref().is_some_and(|(id, _)| *id == e.id);
+                let light = e.light.clone().filter(|_| e.category == Category::Apps && !same)?;
+                match &e.dark {
+                    DarkSide::Own(dark) => Some((light, dark.clone())),
+                    DarkSide::Shared => Some((light.clone(), light)),
+                    DarkSide::Missing => None,
+                }
+            });
+            build_dialog::Subject {
+                title: known.as_ref().map(|(_, title)| title.clone()),
+                edited_since: known.as_ref().is_some_and(|(id, _)| pack.changed_since_built(id)),
+                composer: pack.composer(),
+                can_be_dark: pack.can_be_dark(dir),
+                others: others.take(9).collect(),
+                recipe,
+            }
+        };
+        let this = self.clone();
+        build_dialog::show(self, subject, move |built| {
+            let result = {
+                let mut pack = this.imp().pack.borrow_mut();
+                let Some(pack) = &mut *pack else { return Ok(()) };
+                let id = match (&known, &built.name) {
+                    (Some((id, _)), _) => id.clone(),
+                    (None, name) => {
+                        let home = catalog::home_for_apps(pack).unwrap_or_default();
+                        let id = IconId::new(home, format!("{}.svg", name.as_deref().unwrap_or_default()));
+                        // Only the side pane builds over an icon, where it can be seen.
+                        if pack.light_view().contains(&id) {
+                            return Err(sentence(&pictogram_core::Error::AlreadyExists(id)));
+                        }
+                        id
+                    }
+                };
+                pack.build(&id, &built.recipe, &built.logo).map(|()| id)
+            };
+            let id = result.map_err(|e| sentence(&e))?;
+            this.rebuild();
+            this.reveal(&id);
+            let title = known.as_ref().map_or_else(|| id.name().to_owned(), |(_, title)| title.clone());
+            this.say_with_undo(&format!("{title} built"));
+            Ok(())
+        });
+    }
+
+    /// Selects an icon, going to its section if the current one doesn't show it.
+    fn reveal(&self, id: &IconId) {
+        let imp = self.imp();
+        let Some(item) = self.items().find(|i| i.entry().id == *id) else { return };
+        let shown = imp.section.get().is_some_and(|s| s.holds(&item.entry())) && item.entry().matches(&imp.query.borrow());
+        if !shown {
+            imp.search.set_text("");
+            imp.query.replace(String::new());
+            let wanted = Section::Category(item.entry().category);
+            let row = imp.section_rows.borrow().iter().find(|s| s.section == wanted).map(|s| s.row.clone());
+            imp.sections.select_row(row.as_ref());
+            self.refilter();
+        }
+        self.select(id);
+    }
+
     fn ask_for_name(&self) {
         let Some(item) = self.selected().filter(|i| i.entry().in_pack()) else { return };
         let (id, title) = (item.entry().id.clone(), item.entry().title.clone());
@@ -980,12 +1056,13 @@ impl Window {
         imp.undo_button.set_tooltip_text(Some(&undo.map_or("Undo".to_owned(), |l| format!("Undo “{l}”"))));
         imp.redo_button.set_tooltip_text(Some(&redo.map_or("Redo".to_owned(), |l| format!("Redo “{l}”"))));
         set("save", pack.as_ref().is_some_and(Pack::is_changed));
-        for name in ["reload", "close-pack", "search"] {
+        for name in ["reload", "close-pack", "search", "new-icon"] {
             set(name, pack.is_some());
         }
         let selected = self.selected();
         set("replace", pack.is_some() && selected.is_some());
         set("accent", selected.as_ref().is_some_and(|i| i.entry().can_follow_accent));
+        set("build", pack.is_some() && selected.as_ref().is_some_and(|i| i.entry().category == Category::Apps && i.entry().id.file.ends_with(".svg")));
         let in_pack = selected.is_some_and(|i| i.entry().in_pack());
         set("edit", pack.is_some() && in_pack);
         set("add-name", pack.is_some() && in_pack);

@@ -1,3 +1,4 @@
+mod build_dialog;
 mod catalog;
 mod details;
 mod editing;
@@ -43,6 +44,8 @@ fn main() -> glib::ExitCode {
             ("win.search", "<Control>f"),
             ("win.replace", "<Control>r"),
             ("win.edit", "<Control>e"),
+            ("win.new-icon", "<Control>n"),
+            ("win.build", "<Control>b"),
             ("window.close", "<Control>w"),
         ] {
             app.set_accels_for_action(action, &[keys]);

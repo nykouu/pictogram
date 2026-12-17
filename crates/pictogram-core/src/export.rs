@@ -1,6 +1,6 @@
 use std::{fs, os::unix::fs::symlink, path::{Path, PathBuf}};
 
-use crate::{error::IoContext, Error, Node, Pack, Resolution, Result, Role, Variant};
+use crate::{error::IoContext, settings::SETTINGS_FILE, Error, Node, Pack, Resolution, Result, Role, Variant};
 
 #[derive(Clone, Debug, Default)]
 pub struct ExportOptions {
@@ -87,7 +87,7 @@ impl Pack {
         let icon_dirs = self.index().directories();
         for (rel, node) in self.tree_under(base) {
             let is_icon = rel.rsplit_once('/').is_some_and(|(dir, _)| icon_dirs.contains(&dir));
-            if is_icon || rel.starts_with('.') || rel == "index.theme" || rel == "icon-theme.cache" {
+            if is_icon || rel == SETTINGS_FILE || rel.starts_with("pictogram/") || rel.starts_with('.') || rel == "index.theme" || rel == "icon-theme.cache" {
                 continue;
             }
             let to = root.join(&rel);

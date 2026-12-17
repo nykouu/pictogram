@@ -11,8 +11,13 @@ and then only the files that changed.
 **Edit** opens a working copy in your SVG editor. Each time you save there, the
 icon in Pictogram updates as one more change you can undo.
 
+**New Icon** puts a logo on one of the pack's backgrounds, or on two colors of your
+own, for the light and the dark version together. The size, position and colors can
+be changed again later. Backgrounds come from `make/templates` and from a
+`pictogram/templates` folder of your own.
+
 Choices that the icons can't show, such as which hues follow the accent, are kept
-in `pictogram.toml` in the pack's folder.
+in `pictogram.toml` in the pack's folder. Logos of built icons are in `pictogram/logos`.
 
 ## Build
 
@@ -45,6 +50,8 @@ scripts/install-local.sh
 | `show PACK ICON` | Shows every name an icon has |
 | `replace PACK ICON NEW.svg [--dark]` | Replaces an icon for all of its names |
 | `split PACK NAME` | Turns an extra name into its own icon |
+| `backgrounds PACK` | Lists the backgrounds that icons can be built on |
+| `build PACK ICON LOGO.svg --background NAME [--dark-background NAME]` | Builds an icon from a background and a logo |
 | `add-name PACK ICON NAME`, `remove-name PACK NAME` | Edits names |
 | `accent PACK ICON hue\|swap\|off [--hues 195-240] [--saturation 40]` | Chooses how an icon follows the accent and remakes its nine versions |
 | `export PACK FOLDER [--name] [--accent] [--apps]` | Writes installable themes |

@@ -28,6 +28,12 @@ pub enum Error {
     NoAccentLayer(IconId),
     #[error("not a usable SVG: {0}")]
     BadSvg(String),
+    #[error("the pack has no background called {0}")]
+    NoSuchTemplate(String),
+    #[error("not a color: {0}")]
+    BadColor(String),
+    #[error("{0} isn't an SVG, so an SVG can't take its place")]
+    NotAnSvgIcon(IconId),
     #[error("this pack has no place for separate dark icons in {0}")]
     NoDarkLayer(String),
     #[error("changed on disk since the edit, so nothing was saved: {}", list(.0))]
