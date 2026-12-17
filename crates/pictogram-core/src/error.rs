@@ -42,6 +42,14 @@ pub enum Error {
     UnsafePath(PathBuf),
     #[error("{} is where the pack itself is, so nothing was written there", .0.display())]
     OverItself(PathBuf),
+    #[error("the archive can't be opened: {0}")]
+    BadArchive(String),
+    #[error("the archive is too large to be an icon pack")]
+    ArchiveTooLarge,
+    #[error("there is no icon pack in {}", .0.display())]
+    NoPackInside(PathBuf),
+    #[error("“{0}” can't be used as a pack name")]
+    BadPackName(String),
     #[error("{} already exists and is not empty", .0.display())]
     DestinationNotEmpty(PathBuf),
 }

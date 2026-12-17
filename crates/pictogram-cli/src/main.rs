@@ -59,6 +59,10 @@ enum Command {
         #[arg(long, default_value_t = 70.0)]
         size: f64,
     },
+    /// Start an empty pack in a new folder
+    New { folder: PathBuf, name: String },
+    /// Unpack an archive into a folder and list the packs in it
+    Unpack { archive: PathBuf, folder: PathBuf },
     /// Make another name show the same icon
     AddName { pack: PathBuf, icon: String, name: String },
     /// Remove an extra name
@@ -167,6 +171,14 @@ fn main() -> Result<()> {
             };
             pack.build(&id, &recipe, &text)?;
             save(&mut pack)?;
+        }
+        Command::New { folder, name } => println!("{}", Pack::create(folder, &name)?.root().display()),
+        Command::Unpack { archive, folder } => {
+            let done = pictogram_core::unpack(archive, folder)?;
+            done.packs.iter().for_each(|(name, path)| println!("{name}\t{}", path.display()));
+            if done.skipped > 0 {
+                println!("{} unsafe entries were left out", done.skipped);
+            }
         }
         Command::AddName { pack, icon, name } => {
             let mut pack = Pack::open(pack)?;

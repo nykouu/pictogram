@@ -7,6 +7,8 @@ use gtk::{gio, glib, prelude::*};
 use pictogram_core::{Drawing, IconId, Pack, Source};
 use std::cell::RefCell;
 
+use crate::sandbox;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Category {
     Apps,
@@ -112,24 +114,83 @@ impl Entry {
 pub type InstalledApps = BTreeMap<String, String>;
 
 pub fn installed_apps() -> InstalledApps {
+    let found = if sandbox::is_flatpak() {
+        sandbox::host_apps()
+    } else {
+        let shown = gio::AppInfo::all().into_iter().filter(|a| a.should_show());
+        let with_icon = shown.filter_map(|app| {
+            let icon = app.icon().and_downcast::<gio::ThemedIcon>()?;
+            Some(sandbox::App { icon: icon.names().first()?.to_string(), name: app.name().to_string() })
+        });
+        with_icon.collect()
+    };
     let mut apps = BTreeMap::new();
-    for app in gio::AppInfo::all().into_iter().filter(|a| a.should_show()) {
-        let Some(icon) = app.icon().and_downcast::<gio::ThemedIcon>() else { continue };
-        let Some(name) = icon.names().first().map(|n| n.to_string()) else { continue };
+    for sandbox::App { icon: name, name: title } in found {
         // Some desktop files give a file name instead of an icon name.
         let name = name.trim_end_matches(".svg").trim_end_matches(".png").to_owned();
         if !name.is_empty() && !name.contains('/') {
-            apps.entry(name).or_insert_with(|| app.name().to_string());
+            apps.entry(name).or_insert(title);
         }
     }
     apps
 }
 
+/// Folders and file types that every desktop shows, so a pack should have them.
+const STANDARD: [(Category, &[(&str, &str)]); 2] = [
+    (
+        Category::Folders,
+        &[
+            ("folder", "Folder"),
+            ("folder-open", "Open Folder"),
+            ("folder-documents", "Documents"),
+            ("folder-download", "Downloads"),
+            ("folder-music", "Music"),
+            ("folder-pictures", "Pictures"),
+            ("folder-videos", "Videos"),
+            ("folder-publicshare", "Public"),
+            ("folder-templates", "Templates"),
+            ("folder-remote", "Remote Folder"),
+            ("user-home", "Home"),
+            ("user-desktop", "Desktop"),
+            ("user-bookmarks", "Bookmarks"),
+            ("user-trash", "Empty Trash"),
+            ("user-trash-full", "Full Trash"),
+            ("network-server", "Server"),
+            ("network-workgroup", "Network"),
+        ],
+    ),
+    (
+        Category::FileTypes,
+        &[
+            ("text-x-generic", "Text"),
+            ("text-html", "Web Page"),
+            ("text-x-script", "Script"),
+            ("application-x-executable", "Program"),
+            ("application-pdf", "PDF"),
+            ("application-certificate", "Certificate"),
+            ("image-x-generic", "Image"),
+            ("audio-x-generic", "Audio"),
+            ("video-x-generic", "Video"),
+            ("font-x-generic", "Font"),
+            ("package-x-generic", "Archive"),
+            ("x-office-document", "Document"),
+            ("x-office-spreadsheet", "Spreadsheet"),
+            ("x-office-presentation", "Presentation"),
+            ("x-office-drawing", "Drawing"),
+            ("x-office-calendar", "Calendar"),
+        ],
+    ),
+];
+
 /// Where a new app icon goes: the best folder for apps.
 pub fn home_for_apps(pack: &Pack) -> Option<String> {
+    home_for(pack, Category::Apps)
+}
+
+fn home_for(pack: &Pack, category: Category) -> Option<String> {
     let index = pack.index();
     let dirs = index.directories().into_iter().map(|d| (d, index.dir_info(d)));
-    dirs.filter(|(dir, info)| Category::of(dir, &info.context) == Category::Apps)
+    dirs.filter(|(dir, info)| Category::of(dir, &info.context) == category)
         .max_by_key(|(dir, info)| (info.scalable, info.size, std::cmp::Reverse(dir.to_string())))
         .map(|(dir, _)| dir.to_owned())
 }
@@ -142,12 +203,14 @@ pub fn build(pack: &Pack, apps: &InstalledApps) -> Vec<Entry> {
     let mut groups: HashMap<(Category, String), Vec<(u32, Drawing)>> = HashMap::new();
     let dirs: HashMap<String, _> =
         pack.index().directories().into_iter().map(|d| (d.to_owned(), pack.index().dir_info(d))).collect();
-    let mut covered: HashSet<String> = HashSet::new();
+    let mut covered: HashSet<(Category, String)> = HashSet::new();
     for drawing in pack.drawings() {
         let info = &dirs[&drawing.id.dir];
         let category = Category::of(&drawing.id.dir, &info.context);
-        if category == Category::Apps {
-            covered.extend(std::iter::once(&drawing.id).chain(&drawing.aliases).map(|id| id.name().to_owned()));
+        for id in std::iter::once(&drawing.id).chain(&drawing.aliases) {
+            // A name can show a drawing from another folder, such as a place for a file type.
+            let shown_as = dirs.get(&id.dir).map_or(category, |info| Category::of(&id.dir, &info.context));
+            covered.insert((shown_as, id.name().to_owned()));
         }
         // Packs with a folder per size repeat every icon. Scalable wins, then the largest.
         let rank = info.size * info.scale.max(1) + if info.scalable { 10_000 } else { 0 };
@@ -190,15 +253,19 @@ pub fn build(pack: &Pack, apps: &InstalledApps) -> Vec<Entry> {
         })
         .collect();
 
-    if let Some(home) = home_for_apps(pack) {
-        entries.extend(apps.iter().filter(|(icon, _)| !covered.contains(*icon)).map(|(icon, title)| Entry {
+    let wanted = std::iter::once((Category::Apps, apps.iter().map(|(icon, title)| (icon.as_str(), title.as_str())).collect::<Vec<_>>()))
+        .chain(STANDARD.into_iter().map(|(category, names)| (category, names.to_vec())));
+    for (category, names) in wanted {
+        let Some(home) = home_for(pack, category) else { continue };
+        let missing = names.into_iter().filter(|(icon, _)| !covered.contains(&(category, (*icon).to_owned())));
+        entries.extend(missing.map(|(icon, title)| Entry {
             id: IconId::new(&*home, format!("{icon}.svg")),
-            title: title.clone(),
-            category: Category::Apps,
+            title: title.to_owned(),
+            category,
             aliases: Vec::new(),
             light: None,
             dark: if pack.can_be_dark(&home) { DarkSide::Missing } else { DarkSide::Shared },
-            installed: true,
+            installed: category == Category::Apps,
             unsaved: false,
             can_follow_accent: false,
             follows_accent: false,

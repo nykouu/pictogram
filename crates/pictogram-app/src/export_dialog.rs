@@ -4,6 +4,7 @@ use std::{path::{Path, PathBuf}, rc::Rc};
 
 use adw::prelude::*;
 use gtk::{gio, glib};
+use crate::sandbox::{self, short_path};
 use pictogram_core::{find_accent, installed_at, ExportOptions, ExportReport, Pack};
 
 const PLACES: [(&str, &str); 3] = [
@@ -95,6 +96,10 @@ impl State {
                 let name = format!("{}.tar.gz", self.name());
                 let dialog = gtk::FileDialog::builder().title("Save Archive").initial_name(name).modal(true).build();
                 let path = dialog.save_future(Some(parent)).await.ok()?.path()?;
+                // Only the very file that was picked can be written from a sandbox.
+                if sandbox::is_shared(&path) {
+                    return Some(path);
+                }
                 // The ending tells other programs how to open it.
                 let text = path.to_string_lossy();
                 Some(if text.ends_with(".tar.gz") || text.ends_with(".tgz") { path } else { PathBuf::from(format!("{text}.tar.gz")) })
@@ -105,6 +110,18 @@ impl State {
     async fn may_replace(&self, dest: &Path, names: &[String]) -> bool {
         let there = installed_at(dest, names);
         let Some(first) = there.first() else { return true };
+        // The sandbox can show one folder under two paths. Without the real
+        // ones, nothing tells a theme from the pack that is being exported.
+        let real = |path: &Path| sandbox::real_path(path);
+        let own = real(self.pack.root());
+        let over_itself = there.iter().any(|t| match (&own, real(t)) {
+            (Some(own), Some(there)) => own.starts_with(there),
+            _ => true,
+        });
+        if over_itself {
+            self.say("That would write over the pack you have open. Choose another folder or name");
+            return false;
+        }
         let heading = match there.len() {
             1 => format!("Replace “{}”?", file_name(first)),
             n => format!("Replace {n} Themes?"),
@@ -177,11 +194,9 @@ fn names_of(names: &[String]) -> String {
     }
 }
 
-/// Where both GNOME and Plasma look for a user's own themes. Inside a Flatpak
-/// the usual variable names the app's private folder, so it isn't used there.
+/// Where both GNOME and Plasma look for a user's own themes.
 fn theme_folder() -> PathBuf {
-    let data = if Path::new("/.flatpak-info").exists() { glib::home_dir().join(".local/share") } else { glib::user_data_dir() };
-    data.join("icons")
+    sandbox::user_data().join("icons")
 }
 
 /// Makes the first use of a large theme faster. Without the tool, GTK reads
@@ -197,10 +212,6 @@ fn update_cache(theme: &Path) {
 
 fn file_name(path: &Path) -> String {
     path.file_name().unwrap_or_default().to_string_lossy().into_owned()
-}
-
-fn short_path(path: &Path) -> String {
-    path.strip_prefix(glib::home_dir()).map_or_else(|_| path.display().to_string(), |rest| format!("~/{}", rest.display()))
 }
 
 fn capital(name: &str) -> String {

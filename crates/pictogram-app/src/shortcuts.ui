@@ -9,6 +9,8 @@
             <property name="title">Pack</property>
             <child><object class="GtkShortcutsShortcut"><property name="title">Open Folder</property><property name="accelerator">&lt;Control&gt;o</property></object></child>
             <child><object class="GtkShortcutsShortcut"><property name="title">Save</property><property name="accelerator">&lt;Control&gt;s</property></object></child>
+            <child><object class="GtkShortcutsShortcut"><property name="title">New Pack</property><property name="accelerator">&lt;Control&gt;&lt;Shift&gt;n</property></object></child>
+            <child><object class="GtkShortcutsShortcut"><property name="title">Open Archive</property><property name="accelerator">&lt;Control&gt;&lt;Shift&gt;o</property></object></child>
             <child><object class="GtkShortcutsShortcut"><property name="title">Export</property><property name="accelerator">&lt;Control&gt;&lt;Shift&gt;e</property></object></child>
             <child><object class="GtkShortcutsShortcut"><property name="title">Reload</property><property name="accelerator">F5</property></object></child>
             <child><object class="GtkShortcutsShortcut"><property name="title">Quit</property><property name="accelerator">&lt;Control&gt;q</property></object></child>

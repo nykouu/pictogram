@@ -7,6 +7,7 @@ mod icon_image;
 mod recent;
 mod recolor_dialog;
 mod render;
+mod sandbox;
 mod tile;
 mod window;
 
@@ -38,6 +39,8 @@ fn main() -> glib::ExitCode {
         for (action, keys) in [
             ("app.quit", "<Control>q"),
             ("win.open", "<Control>o"),
+            ("win.open-archive", "<Control><Shift>o"),
+            ("win.new-pack", "<Control><Shift>n"),
             ("win.save", "<Control>s"),
             ("win.reload", "F5"),
             ("win.undo", "<Control>z"),

@@ -4,6 +4,7 @@
 //! Saving writes only the files that were changed, so an untouched pack stays
 //! byte for byte the same. No part of this crate depends on a user interface.
 
+mod archive;
 mod build;
 mod error;
 mod export;
@@ -17,6 +18,7 @@ mod settings;
 mod tree;
 mod view;
 
+pub use archive::{unpack, Unpacked};
 pub use build::{logo_canvas, Background, BuildSide, Composer, Recipe, Template};
 pub use error::{Error, Result};
 pub use export::{installed_at, ExportOptions, ExportReport};

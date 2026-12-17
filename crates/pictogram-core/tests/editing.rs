@@ -437,3 +437,35 @@ fn archives_hold_the_same_as_folders() {
     assert_eq!(names(&a.path().join("X")), names(&b.path().join("X")));
     assert!(a.path().join("X-teal-dark/index.theme").exists());
 }
+
+#[test]
+fn a_pack_can_start_from_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut pack = Pack::create(dir.path(), "My Pack").unwrap();
+    assert_eq!((pack.index().name(), pack.drawings().len(), pack.layout().accents.len()), ("My Pack", 0, 9));
+    assert!(pack.can_be_dark("apps/scalable") && pack.can_follow_accent("places/scalable"));
+    assert!(matches!(Pack::create(dir.path(), "My Pack"), Err(Error::DestinationNotEmpty(_))));
+    assert!(matches!(Pack::create(dir.path(), "../x"), Err(Error::BadPackName(_))));
+
+    // The first icons, each in a folder that doesn't exist yet.
+    let (app, folder) = (id("apps/scalable/new.svg"), id("places/scalable/folder.svg"));
+    pack.add_icon(&app, &svg("light"), Some(&svg("dark"))).unwrap();
+    pack.add_name(&app, "other").unwrap();
+    let blue = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><path fill=\"#438de6\" d=\"M0 0\"/></svg>";
+    pack.add_icon(&folder, blue.as_bytes(), None).unwrap();
+    pack.set_accent_rule(&folder, AccentRule::Swap).unwrap();
+    pack.build(&id("apps/scalable/built.svg"), &Recipe { light: recipe(true).dark.unwrap(), ..recipe(true) }, LOGO).unwrap();
+    pack.save().unwrap();
+    let pack = Pack::open(pack.root()).unwrap();
+    assert_eq!((pack.drawings().len(), pack.layout().accents.len()), (3, 9));
+    assert!(pack.light_view().problems().is_empty());
+
+    let out = tempfile::tempdir().unwrap();
+    let report = pack.export(out.path(), &ExportOptions { accent: Some("red".into()), live_accent: true, ..named("Mine") }).unwrap();
+    assert_eq!(report.live, 1);
+    let files: Vec<_> = snapshot(out.path()).into_keys().collect();
+    assert_eq!(files, [
+        "Mine-dark/apps/scalable/built.svg", "Mine-dark/apps/scalable/new.svg", "Mine-dark/apps/scalable/other.svg", "Mine-dark/index.theme",
+        "Mine/apps/scalable/built.svg", "Mine/apps/scalable/new.svg", "Mine/apps/scalable/other.svg", "Mine/index.theme", "Mine/places/scalable/folder.svg",
+    ]);
+}

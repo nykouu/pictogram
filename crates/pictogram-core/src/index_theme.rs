@@ -72,6 +72,31 @@ impl IndexTheme {
             .collect()
     }
 
+    /// For a pack that starts from nothing. What it doesn't have yet comes from
+    /// the icons of GNOME and KDE.
+    pub(crate) fn new_pack(name: &str) -> String {
+        const KINDS: [(&str, &str); 7] = [
+            ("apps", "Applications"),
+            ("places", "Places"),
+            ("mimetypes", "MimeTypes"),
+            ("devices", "Devices"),
+            ("categories", "Categories"),
+            ("actions", "Actions"),
+            ("status", "Status"),
+        ];
+        let dirs = || KINDS.into_iter().flat_map(|(dir, context)| [(format!("{dir}/scalable"), context, 64), (format!("{dir}/symbolic"), context, 16)]);
+        let list: Vec<_> = dirs().map(|(dir, ..)| dir).collect();
+        let mut text = format!(
+            "[Icon Theme]\nName={name}\nComment=Made with Pictogram\nInherits=Adwaita,breeze,hicolor\nExample=folder\n\
+             FollowsColorScheme=true\nKDE-Extensions=.svg\n\nDirectories={}\n",
+            list.join(",")
+        );
+        for (dir, context, size) in dirs() {
+            text.push_str(&format!("\n[{dir}]\nSize={size}\nContext={context}\nType=Scalable\nMinSize=16\nMaxSize=512\n"));
+        }
+        text
+    }
+
     /// Tells KDE that the icons take the desktop's colors.
     pub(crate) fn following_colors(&self) -> Self {
         if self.get("FollowsColorScheme").is_some_and(|v| v.eq_ignore_ascii_case("true")) {

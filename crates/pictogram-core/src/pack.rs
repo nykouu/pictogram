@@ -8,7 +8,7 @@ use std::{
 };
 
 use crate::{
-    error::IoContext, find_accent, recolor::{self, AccentRule}, settings::{Settings, SETTINGS_FILE}, tree::Tree, Error, BuildSide, Composer, IconId, IndexTheme, Layer, Recipe, Template, Layout, Node, Resolution, Result, Role, Variant, View,
+    error::IoContext, find_accent, recolor::{self, AccentRule}, settings::{Planned, Settings, SETTINGS_FILE}, tree::Tree, Error, BuildSide, Composer, IconId, IndexTheme, Layer, Recipe, Template, Layout, Node, Resolution, Result, Role, Variant, View,
 };
 
 /// Where backgrounds are looked for: one's own first, then Adwair's place.
@@ -118,6 +118,23 @@ impl Pack {
         let tree = Tree::scan(&root)?;
         let (layout, index) = Layout::detect(&root, &tree)?;
         Ok(Self { root, tree, layout, index, pending: BTreeMap::new(), undo: Vec::new(), redo: Vec::new() })
+    }
+
+    /// Starts an empty pack in a new folder inside `dest`, with light and dark
+    /// app icons and every accent color.
+    pub fn create(dest: impl AsRef<Path>, name: &str) -> Result<Self> {
+        crate::export::check_pack_name(name)?;
+        let root = dest.as_ref().join(name);
+        let is_empty = |dir: &Path| fs::read_dir(dir).is_ok_and(|mut d| d.next().is_none());
+        if fs::symlink_metadata(&root).is_ok() && !is_empty(&root) {
+            return Err(Error::DestinationNotEmpty(root));
+        }
+        let src = root.join("src");
+        fs::create_dir_all(&src).at(&src)?;
+        for (file, text) in [(src.join("index.theme"), IndexTheme::new_pack(name)), (root.join(SETTINGS_FILE), Planned::text())] {
+            fs::write(&file, text).at(&file)?;
+        }
+        Self::open(root)
     }
 
     pub fn root(&self) -> &Path {

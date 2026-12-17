@@ -16,6 +16,8 @@ use std::{
 use gtk::{gio, glib, prelude::*};
 use pictogram_core::{IconId, Side};
 
+use crate::sandbox;
+
 const SVG: &str = "image/svg+xml";
 /// Some programs write a file in several goes, so wait for them to finish.
 const SETTLE: Duration = Duration::from_millis(250);
@@ -123,6 +125,59 @@ fn clean_up(all: &Path) {
 
 fn choice_file() -> PathBuf {
     glib::user_data_dir().join("pictogram").join("svg-editor")
+}
+
+/// Asks every time which app to use. Not a possible id of one.
+pub const ASK: &str = "ask";
+
+/// What Edit opens pictures with.
+pub enum Opener {
+    App(gio::AppInfo),
+    /// Inside a Flatpak only the desktop knows the apps, and opens them.
+    Desktop { ask: bool },
+}
+
+impl Opener {
+    pub fn name(&self) -> String {
+        match self {
+            Self::App(app) => app.name().to_string(),
+            Self::Desktop { .. } => "your SVG editor".to_owned(),
+        }
+    }
+
+    pub async fn open(&self, file: &gio::File, window: &impl IsA<gtk::Window>) -> Result<(), glib::Error> {
+        match self {
+            Self::App(app) => {
+                let context = gtk::prelude::WidgetExt::display(window.as_ref()).app_launch_context();
+                app.launch_uris_future(&[&file.uri()], Some(&context)).await
+            }
+            Self::Desktop { ask } => {
+                let launcher = gtk::FileLauncher::new(Some(file));
+                launcher.set_always_ask(*ask);
+                launcher.set_writable(true);
+                match launcher.launch_future(Some(window)).await {
+                    // Closing the list of apps is an answer, not a problem.
+                    Err(e) if e.matches(gtk::DialogError::Dismissed) || e.matches(gtk::DialogError::Cancelled) => Ok(()),
+                    result => result,
+                }
+            }
+        }
+    }
+}
+
+pub fn opener() -> Option<Opener> {
+    if sandbox::is_flatpak() {
+        return Some(Opener::Desktop { ask: choice() == ASK });
+    }
+    editor().map(Opener::App)
+}
+
+/// What is ticked in the menu: an app's id, or inside a Flatpak whether to ask.
+pub fn choice() -> String {
+    if sandbox::is_flatpak() {
+        return fs::read_to_string(choice_file()).unwrap_or_default().trim().to_owned();
+    }
+    editor().and_then(|a| a.id()).unwrap_or_default().into()
 }
 
 /// Every app that opens SVG files, by name.

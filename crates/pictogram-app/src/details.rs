@@ -268,11 +268,12 @@ impl Details {
         imp.title.set_label(&entry.title);
         imp.file.set_label(&if entry.in_pack() { entry.id.path() } else { "Not in this pack".to_owned() });
 
+        let app = entry.category == crate::catalog::Category::Apps && entry.id.file.ends_with(".svg");
         let two = entry.in_pack() && entry.dark != DarkSide::Shared;
         let drawn = |dark| picture(&entry, dark).is_some_and(|(source, _)| is_svg(&source));
         imp.replace_light.set_label(if entry.in_pack() { "Replace…" } else { "Add Icon…" });
         imp.replace_light.set_tooltip_text(Some(match (entry.in_pack(), two) {
-            (false, _) => "Choose an SVG for this app",
+            (false, _) => "Choose an SVG for this icon",
             (true, true) => "Choose another SVG for the light version",
             (true, false) => "Choose another SVG",
         }));
@@ -288,12 +289,12 @@ impl Details {
         imp.edit_dark.set_sensitive(drawn(!missing));
         imp.editor.set_visible(entry.in_pack());
         imp.hint.set_label(&match entry.other_sizes.len() {
-            _ if !entry.in_pack() => "This app uses its own icon now. Add an SVG, or drop one above".to_owned(),
+            _ if !entry.in_pack() && app => "This app uses its own icon now. Add an SVG, or drop one above".to_owned(),
+            _ if !entry.in_pack() => "This comes from another theme now. Add an SVG, or drop one above".to_owned(),
             0 => "Or drop an SVG above".to_owned(),
             n => format!("This pack has {n} more sizes of this icon. Replacing changes only this one"),
         });
 
-        let app = entry.category == crate::catalog::Category::Apps && entry.id.file.ends_with(".svg");
         imp.accent_list.set_visible(entry.can_follow_accent || app);
         imp.accent.set_visible(entry.can_follow_accent);
         imp.build.set_visible(app);
@@ -354,6 +355,17 @@ impl Details {
     /// Shows which app Edit opens, with the others to pick from.
     pub fn update_editor(&self) {
         let button = &self.imp().editor;
+        if crate::sandbox::is_flatpak() {
+            let asks = editing::choice() == editing::ASK;
+            button.set_label(if asks { "Asks Which App to Use" } else { "Edits in Your Default App" });
+            let menu = gio::Menu::new();
+            for (label, value) in [("Default App", ""), ("Ask Every Time", editing::ASK)] {
+                let item = gio::MenuItem::new(Some(label), None);
+                item.set_action_and_target_value(Some("win.svg-editor"), Some(&value.to_variant()));
+                menu.append_item(&item);
+            }
+            return button.set_menu_model(Some(&menu));
+        }
         let current = editing::editor();
         button.set_label(&match &current {
             Some(app) => format!("Edits in {}", app.name()),

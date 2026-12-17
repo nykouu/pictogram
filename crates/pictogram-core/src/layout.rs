@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::{error::IoContext, tree::Tree, Error, IndexTheme, Node, Result};
+use crate::{error::IoContext, settings::Planned, tree::Tree, Error, IndexTheme, Node, Result};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LayoutKind {
@@ -63,20 +63,30 @@ impl Layout {
         };
         let mut layers = Vec::new();
         let mut accents = Vec::new();
+        // Folders exist only once something is in them, so a new pack says
+        // in its settings what it is going to have.
+        let planned = Planned::read(root);
         match kind {
             LayoutKind::Theme => layers.push(layer("", None, Role::Base)),
             LayoutKind::Source => {
                 layers.push(layer("src", None, Role::Base));
-                if tree.has_dir("links") {
+                // Names kept apart from the icons reach the dark theme as well.
+                if planned.dark || tree.has_dir("links") {
                     layers.push(layer("links", None, Role::Links));
                 }
                 let dark = format!("{GENERATOR}/dark");
-                if tree.has_dir(&dark) {
+                if planned.dark || tree.has_dir(&dark) {
                     layers.push(layer(&dark, Some(APPS), Role::Dark));
                 }
                 for (folder, target, is_dark) in [("colors", PLACES, false), ("apps", APPS, false), ("dark", APPS, true)] {
                     let parent = format!("{GENERATOR}/{folder}");
-                    for color in tree.subdirs(&parent) {
+                    let mut colors = tree.subdirs(&parent);
+                    if !is_dark || planned.dark {
+                        colors.extend(planned.accents.iter().cloned());
+                    }
+                    colors.sort();
+                    colors.dedup();
+                    for color in colors {
                         let role = Role::Accent { color: color.clone(), dark: is_dark };
                         layers.push(layer(&format!("{parent}/{color}"), Some(target), role));
                         if !accents.contains(&color) {

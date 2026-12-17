@@ -97,7 +97,8 @@ impl Pack {
     pub fn export_archive(&self, file: impl AsRef<Path>, all: &[ExportOptions]) -> Result<ExportReport> {
         let file = file.as_ref();
         let dir = file.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-        let work = Workplace::new(dir)?;
+        // A sandbox may allow this one file and nothing beside it.
+        let work = Workplace::new(dir).or_else(|_| Workplace::new(&std::env::temp_dir()))?;
         let mut report = ExportReport::default();
         let packed = work.0.join(".archive");
         let out = fs::File::create(&packed).at(&packed)?;
@@ -112,16 +113,16 @@ impl Pack {
             }
         }
         tar.into_inner().and_then(|gz| gz.finish()).and_then(|f| f.sync_all()).at(file)?;
-        fs::rename(&packed, file).at(file)?;
+        if fs::rename(&packed, file).is_err() {
+            fs::copy(&packed, file).at(file)?;
+        }
         report.themes.push(file.to_owned());
         Ok(report)
     }
 
     fn themes(&self, options: &ExportOptions) -> Result<Vec<Theme>> {
         let name = &options.name;
-        if name.is_empty() || name.starts_with('.') || name.contains('/') || name.chars().any(char::is_control) {
-            return Err(Error::BadName(name.clone()));
-        }
+        check_pack_name(name)?;
         let light = Variant { dark: false, accent: options.accent.clone().or(self.browse_variant().accent), accent_apps: options.accent_apps };
         let index = if options.live_accent { self.index().following_colors() } else { self.index().clone() };
         let mut themes = vec![Theme { name: name.clone(), variant: light.clone(), index: index.with_name(name) }];
@@ -234,11 +235,17 @@ impl Pack {
     }
 }
 
+/// Whether a pack's name can also be its folder's.
+pub(crate) fn check_pack_name(name: &str) -> Result<()> {
+    let bad = name.is_empty() || name.starts_with('.') || name.contains('/') || name.chars().any(char::is_control);
+    if bad { Err(Error::BadPackName(name.to_owned())) } else { Ok(()) }
+}
+
 /// A hidden folder beside the result, gone when the export is over.
-struct Workplace(PathBuf);
+pub(crate) struct Workplace(pub PathBuf);
 
 impl Workplace {
-    fn new(dest: &Path) -> Result<Self> {
+    pub fn new(dest: &Path) -> Result<Self> {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
         let path = dest.join(format!(".pictogram-export-{}-{n}", std::process::id()));

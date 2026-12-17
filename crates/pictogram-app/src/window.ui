@@ -4,7 +4,9 @@
   <requires lib="libadwaita" version="1.5"/>
   <menu id="main_menu">
     <section>
+      <item><attribute name="label">_New Pack…</attribute><attribute name="action">win.new-pack</attribute></item>
       <item><attribute name="label">_Open Folder…</attribute><attribute name="action">win.open</attribute></item>
+      <item><attribute name="label">Open _Archive…</attribute><attribute name="action">win.open-archive</attribute></item>
       <item><attribute name="label">_Export Pack…</attribute><attribute name="action">win.export</attribute></item>
       <item><attribute name="label">_Reload Pack</attribute><attribute name="action">win.reload</attribute></item>
       <item><attribute name="label">_Close Pack</attribute><attribute name="action">win.close-pack</attribute></item>
@@ -92,7 +94,7 @@
                                     </child>
                                     <child>
                                       <object class="GtkLabel">
-                                        <property name="label">Edit an icon pack</property>
+                                        <property name="label">Edit an icon pack or make your own</property>
                                       </object>
                                     </child>
                                   </object>
@@ -105,7 +107,7 @@
                                 </child>
                                 <child>
                                   <object class="AdwPreferencesGroup">
-                                    <property name="title">Open a Pack</property>
+                                    <property name="title">Start</property>
                                     <child>
                                       <object class="AdwActionRow">
                                         <property name="title">Open Folder…</property>
@@ -113,6 +115,26 @@
                                         <property name="activatable">True</property>
                                         <property name="action-name">win.open</property>
                                         <child type="prefix"><object class="GtkImage"><property name="icon-name">document-open-symbolic</property></object></child>
+                                        <child type="suffix"><object class="GtkImage"><property name="icon-name">go-next-symbolic</property></object></child>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="AdwActionRow">
+                                        <property name="title">Open Archive…</property>
+                                        <property name="subtitle">Unpacks a downloaded .tar.gz, .tar.xz or .zip pack</property>
+                                        <property name="activatable">True</property>
+                                        <property name="action-name">win.open-archive</property>
+                                        <child type="prefix"><object class="GtkImage"><property name="icon-name">package-x-generic-symbolic</property></object></child>
+                                        <child type="suffix"><object class="GtkImage"><property name="icon-name">go-next-symbolic</property></object></child>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="AdwActionRow">
+                                        <property name="title">New Pack…</property>
+                                        <property name="subtitle">Starts empty, with light, dark and accent colors</property>
+                                        <property name="activatable">True</property>
+                                        <property name="action-name">win.new-pack</property>
+                                        <child type="prefix"><object class="GtkImage"><property name="icon-name">list-add-symbolic</property></object></child>
                                         <child type="suffix"><object class="GtkImage"><property name="icon-name">go-next-symbolic</property></object></child>
                                       </object>
                                     </child>

@@ -12,6 +12,32 @@ pub struct Settings {
     doc: DocumentMut,
 }
 
+/// The part of the settings that a new pack starts with.
+#[derive(Default)]
+pub(crate) struct Planned {
+    pub dark: bool,
+    pub accents: Vec<String>,
+}
+
+impl Planned {
+    pub fn read(root: &std::path::Path) -> Self {
+        let text = std::fs::read_to_string(root.join(SETTINGS_FILE)).unwrap_or_default();
+        // A file that can't be read is reported once something needs it.
+        let Ok(doc) = text.parse::<DocumentMut>() else { return Self::default() };
+        let Some(pack) = doc.get("pack") else { return Self::default() };
+        let accents = pack.get("accents").and_then(Item::as_array).into_iter().flatten().filter_map(|a| a.as_str());
+        Self {
+            dark: pack.get("dark").and_then(Item::as_bool).unwrap_or(false),
+            accents: accents.filter(|a| crate::find_accent(a).is_some()).map(str::to_owned).collect(),
+        }
+    }
+
+    pub fn text() -> String {
+        let accents: Vec<_> = crate::ACCENTS.iter().map(|a| format!("\"{}\"", a.name)).collect();
+        format!("# Choices made in Pictogram for this icon pack.\n\n[pack]\ndark = true\naccents = [{}]\n", accents.join(", "))
+    }
+}
+
 fn numeric(value: &toml_edit::Value) -> Option<f64> {
     value.as_float().or(value.as_integer().map(|i| i as f64)).filter(|n| n.is_finite())
 }

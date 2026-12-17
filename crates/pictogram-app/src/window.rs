@@ -15,6 +15,7 @@ use crate::{
     details::Details,
     editing::{self, Editing},
     export_dialog,
+    sandbox,
     recent,
     recolor_dialog::{self, Subject},
     render::Renderer,
@@ -34,7 +35,7 @@ impl Section {
         match self {
             Self::Category(c) => c.title(),
             Self::NoDark => "No Dark Version",
-            Self::NotCovered => "Apps Without Icons",
+            Self::NotCovered => "Missing Icons",
             Self::Unsaved => "Unsaved Changes",
         }
     }
@@ -203,6 +204,8 @@ impl Window {
             entry("save", |w| {
                 w.save();
             }),
+            entry("open-archive", |w| w.choose_archive()),
+            entry("new-pack", |w| w.new_pack()),
             entry("reload", |w| w.leave_pack(|w, path| w.open_now(path))),
             entry("close-pack", |w| w.leave_pack(|w, _| w.show_start())),
             entry("undo", |w| w.step(Pack::undo, "Undid")),
@@ -243,7 +246,7 @@ impl Window {
             }),
             gio::ActionEntry::builder("svg-editor")
                 .parameter_type(Some(glib::VariantTy::STRING))
-                .state(editing::editor().and_then(|a| a.id()).unwrap_or_default().as_str().to_variant())
+                .state(editing::choice().to_variant())
                 .activate(|w: &Self, action, id| {
                     if let Some(id) = id {
                         editing::choose_editor(id.str().unwrap_or_default());
@@ -407,7 +410,133 @@ impl Window {
         let this = self.clone();
         glib::spawn_future_local(async move {
             if this.settle_changes().await {
-                this.open_now(path);
+                if path.is_file() {
+                    this.unpack(path).await;
+                } else {
+                    this.open_now(path);
+                }
+            }
+        });
+    }
+
+    fn choose_archive(&self) {
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            let filter = gtk::FileFilter::new();
+            filter.set_name(Some("Archives"));
+            for ending in ["tar.gz", "tgz", "tar.xz", "txz", "tar", "zip"] {
+                filter.add_suffix(ending);
+            }
+            let filters = gio::ListStore::new::<gtk::FileFilter>();
+            filters.append(&filter);
+            let dialog = gtk::FileDialog::builder().title("Open Archive").modal(true).filters(&filters).build();
+            if let Some(path) = dialog.open_future(Some(&this)).await.ok().and_then(|f| f.path()) {
+                this.open(path);
+            }
+        });
+    }
+
+    /// Unpacks an archive into a folder that the user picks, and opens it.
+    async fn unpack(&self, archive: PathBuf) {
+        let dialog = gtk::FileDialog::builder().title("Choose Where to Unpack").accept_label("Unpack Here").modal(true).build();
+        let Some(dest) = dialog.select_folder_future(Some(self)).await.ok().and_then(|f| f.path()) else { return };
+        let imp = self.imp();
+        let before = imp.pages.visible_child_name();
+        imp.pages.set_visible_child_name("loading");
+        let name = file_name(&archive);
+        let unpacked = gio::spawn_blocking(move || pictogram_core::unpack(archive, dest)).await;
+        let back = || imp.pages.set_visible_child_name(before.as_deref().unwrap_or("start"));
+        let done = match unpacked {
+            Ok(Ok(done)) => done,
+            Ok(Err(error)) => {
+                back();
+                return self.explain(&format!("Couldn’t Open “{name}”"), &sentence(&error)).await;
+            }
+            Err(_) => {
+                back();
+                return self.explain(&format!("Couldn’t Open “{name}”"), "Something went wrong while unpacking it").await;
+            }
+        };
+        let pack = if done.packs.len() == 1 { Some(done.packs[0].1.clone()) } else { self.pick_pack(&done.packs).await };
+        let Some(pack) = pack else {
+            back();
+            return self.say(&format!("Unpacked to {}", sandbox::short_path(&done.folder)));
+        };
+        self.open_now(pack);
+        let mut text = format!("Unpacked to {}", sandbox::short_path(&done.folder));
+        match done.skipped {
+            0 => {}
+            1 => text.push_str(". One unsafe entry was left out"),
+            n => text.push_str(&format!(". {n} unsafe entries were left out")),
+        }
+        self.say(&text);
+    }
+
+    async fn pick_pack(&self, packs: &[(String, PathBuf)]) -> Option<PathBuf> {
+        let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+        let mut checks: Vec<gtk::CheckButton> = Vec::new();
+        for (name, path) in packs {
+            let check = gtk::CheckButton::builder().valign(gtk::Align::Center).active(checks.is_empty()).build();
+            check.set_group(checks.first());
+            let row = adw::ActionRow::builder().title(glib::markup_escape_text(name)).activatable_widget(&check).build();
+            if *name != file_name(path) {
+                row.set_subtitle(&glib::markup_escape_text(&file_name(path)));
+            }
+            row.add_prefix(&check);
+            list.append(&row);
+            checks.push(check);
+        }
+        let scroll = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .max_content_height(320)
+            .child(&list)
+            .build();
+        let body = format!("The archive holds {} packs. The others stay beside it and can be opened later", packs.len());
+        let dialog = adw::AlertDialog::new(Some("Choose a Pack"), Some(&body));
+        dialog.set_extra_child(Some(&scroll));
+        dialog.add_responses(&[("cancel", "Cancel"), ("open", "Open")]);
+        dialog.set_response_appearance("open", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("open"));
+        dialog.set_close_response("cancel");
+        if dialog.choose_future(Some(self)).await != "open" {
+            return None;
+        }
+        checks.iter().position(CheckButtonExt::is_active).map(|i| packs[i].1.clone())
+    }
+
+    fn new_pack(&self) {
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            if !this.settle_changes().await {
+                return;
+            }
+            let entry = adw::EntryRow::builder().title("Pack Name").activates_default(true).build();
+            let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+            list.append(&entry);
+            let dialog = adw::AlertDialog::new(Some("New Pack"), Some("A folder with this name is made where you choose"));
+            dialog.set_extra_child(Some(&list));
+            dialog.add_responses(&[("cancel", "Cancel"), ("choose", "Choose Folder…")]);
+            dialog.set_response_appearance("choose", adw::ResponseAppearance::Suggested);
+            dialog.set_response_enabled("choose", false);
+            dialog.set_default_response(Some("choose"));
+            dialog.set_close_response("cancel");
+            let d = dialog.downgrade();
+            entry.connect_changed(move |entry| {
+                if let Some(d) = d.upgrade() {
+                    d.set_response_enabled("choose", !entry.text().trim().is_empty());
+                }
+            });
+            dialog.set_focus(Some(&entry));
+            if dialog.choose_future(Some(&this)).await != "choose" {
+                return;
+            }
+            let name = entry.text().trim().to_owned();
+            let picker = gtk::FileDialog::builder().title(format!("Choose Where to Put “{name}”")).accept_label("Create Here").modal(true).build();
+            let Some(dest) = picker.select_folder_future(Some(&this)).await.ok().and_then(|f| f.path()) else { return };
+            match Pack::create(dest, &name) {
+                Ok(pack) => this.open_now(pack.root().to_owned()),
+                Err(error) => this.explain("Couldn’t Make Pack", &sentence(&error)).await,
             }
         });
     }
@@ -502,7 +631,7 @@ impl Window {
         for path in recent::list() {
             let row = adw::ActionRow::builder()
                 .title(glib::markup_escape_text(&file_name(&path)))
-                .subtitle(glib::markup_escape_text(&short_path(&path)))
+                .subtitle(glib::markup_escape_text(&sandbox::short_path(&path)))
                 .activatable(true)
                 .build();
             row.add_prefix(&gtk::Image::from_icon_name("folder-symbolic"));
@@ -577,17 +706,40 @@ impl Window {
             catalog::build(pack, &self.imp().apps.borrow())
         };
         self.update_entries(entries);
+        self.add_new_sections();
+        self.update_counts();
+    }
+
+    fn sections_with_icons(&self) -> Vec<Section> {
+        let has = |section: &Section| *section == Section::Unsaved || self.items().any(|i| section.holds(&i.entry()));
+        let all = Category::ALL.into_iter().map(Section::Category).chain([Section::NoDark, Section::NotCovered, Section::Unsaved]);
+        all.filter(has).collect()
+    }
+
+    /// Adds sections that got their first icon. Ones that are empty now stay,
+    /// so that the list doesn't move while working through it.
+    fn add_new_sections(&self) {
+        let known: Vec<_> = self.imp().section_rows.borrow().iter().map(|s| s.section).collect();
+        if self.sections_with_icons().iter().all(|s| known.contains(s)) {
+            return;
+        }
+        let (current, selected) = (self.imp().section.get(), self.selected().map(|i| i.entry().id.clone()));
+        self.build_sections();
+        let row = self.imp().section_rows.borrow().iter().find(|s| Some(s.section) == current).map(|s| s.row.clone());
+        if let Some(row) = row {
+            self.imp().sections.select_row(Some(&row));
+        }
+        if let Some(id) = selected {
+            self.select(&id);
+        }
     }
 
     fn build_sections(&self) {
         let imp = self.imp();
         imp.section_rows.take();
         imp.sections.remove_all();
-        let has = |section: Section| self.items().any(|i| section.holds(&i.entry()));
-        let mut sections: Vec<_> = Category::ALL.into_iter().map(Section::Category).filter(|s| has(*s)).collect();
-        let to_do = sections.len();
-        sections.extend([Section::NoDark, Section::NotCovered].into_iter().filter(|s| has(*s)));
-        sections.push(Section::Unsaved);
+        let sections = self.sections_with_icons();
+        let to_do = sections.iter().filter(|s| matches!(s, Section::Category(_))).count();
         for (i, section) in sections.into_iter().enumerate() {
             if i == to_do {
                 let label = gtk::Label::builder()
@@ -642,7 +794,7 @@ impl Window {
             _ if !imp.query.borrow().is_empty() => ("edit-find-symbolic", "No Results Found", "Try a different search or section"),
             Section::Unsaved => ("object-select-symbolic", "No Unsaved Changes", "Edited icons appear here until they are saved"),
             Section::NoDark => ("object-select-symbolic", "All Done", "Every app icon has a dark version"),
-            Section::NotCovered => ("object-select-symbolic", "All Done", "Every installed app has an icon in this pack"),
+            Section::NotCovered => ("object-select-symbolic", "All Done", "Every installed app and common folder has an icon in this pack"),
             Section::Category(_) => ("image-x-generic-symbolic", "No Icons", ""),
         };
         imp.empty.set_icon_name(Some(icon));
@@ -724,7 +876,7 @@ impl Window {
                 let entry = item.entry();
                 (entry.id.clone(), entry.title.clone(), entry.dark == DarkSide::Missing)
             };
-            let Some(editor) = editing::editor() else {
+            let Some(editor) = editing::opener() else {
                 return this.explain("No SVG Editor Found", "Install an app that edits SVG files, such as Inkscape").await;
             };
             let picture = {
@@ -751,7 +903,7 @@ impl Window {
                 }
             });
             let opened = match started {
-                Ok(file) => editor.launch_uris_future(&[&file.uri()], Some(&WidgetExt::display(&this).app_launch_context())).await,
+                Ok(file) => editor.open(&file, &this).await,
                 Err(error) => Err(error),
             };
             match opened {
@@ -1123,13 +1275,6 @@ fn accent_note(report: &ReplaceReport) -> &'static str {
 
 fn file_name(path: &Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
-}
-
-fn short_path(path: &Path) -> String {
-    match path.strip_prefix(glib::home_dir()) {
-        Ok(rest) => format!("~/{}", rest.display()),
-        Err(_) => path.display().to_string(),
-    }
 }
 
 /// Error messages start in lower case; dialogs don't.

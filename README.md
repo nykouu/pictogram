@@ -54,6 +54,8 @@ scripts/install-local.sh
 | `show PACK ICON` | Shows every name an icon has |
 | `replace PACK ICON NEW.svg [--dark]` | Replaces an icon for all of its names |
 | `split PACK NAME` | Turns an extra name into its own icon |
+| `new FOLDER NAME` | Starts an empty pack |
+| `unpack ARCHIVE FOLDER` | Unpacks a `.tar.gz`, `.tar.xz` or `.zip` pack |
 | `backgrounds PACK` | Lists the backgrounds that icons can be built on |
 | `build PACK ICON LOGO.svg --background NAME [--dark-background NAME]` | Builds an icon from a background and a logo |
 | `add-name PACK ICON NAME`, `remove-name PACK NAME` | Edits names |
