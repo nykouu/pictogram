@@ -134,7 +134,7 @@ pub fn matching_colors(svg: &str, rule: AccentRule) -> Vec<String> {
 
 /// The shades a folder is drawn in. The first two are the accent itself; the
 /// rest are one of those, mixed with white.
-fn shades(main: &str, light: &str) -> [String; 6] {
+pub(crate) fn shades(main: &str, light: &str) -> [String; 6] {
     [
         main.to_owned(),
         light.to_owned(),
@@ -437,7 +437,7 @@ fn without_metadata(text: &str) -> String {
 
 // ---- Color
 
-fn rgb(hex: &str) -> [u8; 3] {
+pub(crate) fn rgb(hex: &str) -> [u8; 3] {
     let n = u32::from_str_radix(&hex[1..], 16).unwrap_or(0);
     [(n >> 16) as u8, (n >> 8) as u8, n as u8]
 }

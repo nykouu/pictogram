@@ -428,7 +428,7 @@ fn clean_selector(selector: &str) -> String {
     if named { out } else { format!("#{GROUP} {out}") }
 }
 
-fn without_comments(css: &str) -> String {
+pub(crate) fn without_comments(css: &str) -> String {
     let mut out = String::new();
     let mut rest = css;
     while let Some(at) = rest.find("/*") {
@@ -440,7 +440,7 @@ fn without_comments(css: &str) -> String {
 }
 
 /// Where the block that has just been opened ends.
-fn closing(text: &str) -> usize {
+pub(crate) fn closing(text: &str) -> usize {
     let mut depth = 0;
     for (at, c) in text.char_indices() {
         match c {
@@ -454,7 +454,7 @@ fn closing(text: &str) -> usize {
 }
 
 /// Splits at `on`, but not inside `url(data:…;base64,…)` or `&quot;`.
-fn split_outside_brackets(text: &str, on: char) -> Vec<&str> {
+pub(crate) fn split_outside_brackets(text: &str, on: char) -> Vec<&str> {
     let (mut parts, mut depth, mut start, mut entity) = (Vec::new(), 0, 0, false);
     for (at, c) in text.char_indices() {
         match c {

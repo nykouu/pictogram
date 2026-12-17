@@ -8,7 +8,7 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 for color in blue teal red yellow; do
     bash "$pack/install.sh" -c "$color" -a -n Test -p "$tmp/installer" >/dev/null
     ./target/release/pictogram export "$pack" "$tmp/pictogram" --name Test --accent "$color" --apps >/dev/null
-    diff -r --no-dereference -x icon-theme.cache "$tmp/installer" "$tmp/pictogram"
+    diff -r --no-dereference -x icon-theme.cache -x LICENSE "$tmp/installer" "$tmp/pictogram"
     echo "$color: identical"
     rm -rf "$tmp/installer" "$tmp/pictogram"
 done

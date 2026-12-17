@@ -7,8 +7,10 @@ license.workspace = true
 
 [dependencies]
 base64 = "0.23.1"
+flate2 = "1.1.11"
 png = "0.18"
 roxmltree = "0.20"
+tar = "0.4.47"
 thiserror = "2"
 toml_edit = "0.25.21"
 

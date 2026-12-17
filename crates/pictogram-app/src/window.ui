@@ -5,6 +5,7 @@
   <menu id="main_menu">
     <section>
       <item><attribute name="label">_Open Folder…</attribute><attribute name="action">win.open</attribute></item>
+      <item><attribute name="label">_Export Pack…</attribute><attribute name="action">win.export</attribute></item>
       <item><attribute name="label">_Reload Pack</attribute><attribute name="action">win.reload</attribute></item>
       <item><attribute name="label">_Close Pack</attribute><attribute name="action">win.close-pack</attribute></item>
     </section>

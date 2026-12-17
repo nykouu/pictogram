@@ -77,7 +77,7 @@ enum Command {
         #[arg(long, default_value_t = 40.0)]
         saturation: f64,
     },
-    /// Write installable themes into a folder
+    /// Write installable themes into a folder, or into a file that ends in .tar.gz
     Export {
         pack: PathBuf,
         folder: PathBuf,
@@ -89,6 +89,12 @@ enum Command {
         /// Color the app icons too
         #[arg(long, requires = "accent")]
         apps: bool,
+        /// Let folders follow Plasma's accent color
+        #[arg(long)]
+        live: bool,
+        /// Take the place of themes that are there already
+        #[arg(long)]
+        replace: bool,
     },
 }
 
@@ -191,12 +197,18 @@ fn main() -> Result<()> {
             pack.set_accent_rule(&id, rule)?;
             save(&mut pack)?;
         }
-        Command::Export { pack, folder, name, accent, apps } => {
+        Command::Export { pack, folder, name, accent, apps, live, replace } => {
             let pack = Pack::open(pack)?;
             let name = name.unwrap_or_else(|| pack.index().name().to_owned());
-            let report = pack.export(folder, &ExportOptions { name, accent, accent_apps: apps })?;
+            let options = ExportOptions { name, accent, accent_apps: apps, live_accent: live, replace };
+            let is_archive = folder.to_string_lossy().ends_with(".tar.gz");
+            let report = if is_archive { pack.export_archive(folder, &[options])? } else { pack.export(folder, &options)? };
             report.themes.iter().for_each(|t| println!("{}", t.display()));
             println!("{} drawings, {} extra names", report.files, report.links);
+            if live {
+                println!("{} folders follow Plasma's accent", report.live);
+                report.not_live.iter().for_each(|id| println!("keeps its color: {id}"));
+            }
             if report.light_only > 0 {
                 println!("{} names have no dark version and use the light one", report.light_only);
             }

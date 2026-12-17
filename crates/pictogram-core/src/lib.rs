@@ -10,6 +10,7 @@ mod export;
 mod icon;
 mod index_theme;
 mod layout;
+mod live;
 mod pack;
 mod recolor;
 mod settings;
@@ -18,7 +19,7 @@ mod view;
 
 pub use build::{logo_canvas, Background, BuildSide, Composer, Recipe, Template};
 pub use error::{Error, Result};
-pub use export::{ExportOptions, ExportReport};
+pub use export::{installed_at, ExportOptions, ExportReport};
 pub use icon::IconId;
 pub use index_theme::{DirInfo, IndexTheme};
 pub use layout::{Layer, Layout, LayoutKind, Role};

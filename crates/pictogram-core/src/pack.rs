@@ -80,23 +80,28 @@ enum Fingerprint {
     Other,
 }
 
+#[derive(Clone)]
 struct Change {
     path: String,
     before: Option<Content>,
     after: Option<Content>,
 }
 
+#[derive(Clone)]
 struct Step {
     label: String,
     changes: Vec<Change>,
 }
 
+#[derive(Clone)]
 struct Pending {
     content: Option<Content>,
     on_disk: Fingerprint,
 }
 
-/// An icon pack opened for editing.
+/// An icon pack opened for editing. A copy shares the files on disk, and can
+/// be exported on another thread while editing goes on.
+#[derive(Clone)]
 pub struct Pack {
     root: PathBuf,
     tree: Tree,

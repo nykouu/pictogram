@@ -2,6 +2,7 @@ mod build_dialog;
 mod catalog;
 mod details;
 mod editing;
+mod export_dialog;
 mod icon_image;
 mod recent;
 mod recolor_dialog;
@@ -46,6 +47,7 @@ fn main() -> glib::ExitCode {
             ("win.edit", "<Control>e"),
             ("win.new-icon", "<Control>n"),
             ("win.build", "<Control>b"),
+            ("win.export", "<Control><Shift>e"),
             ("window.close", "<Control>w"),
         ] {
             app.set_accels_for_action(action, &[keys]);

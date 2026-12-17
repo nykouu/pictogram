@@ -185,7 +185,7 @@ fn saving_keeps_permissions_and_stays_inside_the_pack() {
 fn a_finished_theme_opens_and_edits_too() {
     let (d, pack) = open();
     let out = d.path().join("out");
-    let options = ExportOptions { name: "Mine".into(), accent: Some("teal".into()), accent_apps: true };
+    let options = ExportOptions { name: "Mine".into(), accent: Some("teal".into()), accent_apps: true, ..Default::default() };
     let report = pack.export(&out, &options).unwrap();
     assert_eq!(report.themes.len(), 2);
     assert!(matches!(pack.export(&out, &options), Err(Error::DestinationNotEmpty(_))));
@@ -368,4 +368,72 @@ fn exports_leave_out_what_only_pictogram_needs() {
     pack.export(out.path(), &ExportOptions { name: "X".into(), ..Default::default() }).unwrap();
     let files: Vec<_> = snapshot(out.path()).into_keys().collect();
     assert_eq!(files, ["X/apps/scalable/a.svg", "X/apps/scalable/b.png", "X/apps/scalable/new.svg", "X/index.theme"]);
+}
+
+fn named(name: &str) -> ExportOptions {
+    ExportOptions { name: name.into(), ..Default::default() }
+}
+
+#[test]
+fn replacing_an_installed_theme_leaves_nothing_behind() {
+    let (d, mut pack) = open();
+    put(d.path(), "LICENSE", "free");
+    put(d.path(), "README.md", "not for themes");
+    let mut pack2 = Pack::open(d.path()).unwrap();
+    let out = tempfile::tempdir().unwrap();
+    pack2.export(out.path(), &named("X")).unwrap();
+    assert!(out.path().join("X/LICENSE").exists() && out.path().join("X-dark/LICENSE").exists() && !out.path().join("X/README.md").exists());
+    put(out.path(), "X/apps/scalable/old.svg", "old");
+    put(out.path(), "Other/file", "mine");
+    let before = snapshot(out.path());
+    assert_eq!(installed_at(out.path(), &["X".into(), "Y".into()]).len(), 2);
+    assert!(matches!(pack2.export(out.path(), &named("X")), Err(Error::DestinationNotEmpty(_))));
+    // One that can't be finished keeps the old theme as it was.
+    fs::remove_file(d.path().join("src/apps/scalable/maps.svg")).unwrap();
+    assert!(pack2.export(out.path(), &ExportOptions { replace: true, ..named("X") }).is_err());
+    assert_eq!(snapshot(out.path()), before);
+
+    put(d.path(), "src/apps/scalable/maps.svg", svg("maps"));
+    pack.replace(&id("apps/scalable/maps.svg"), Side::Light, &svg("unsaved")).unwrap();
+    pack2 = pack.clone();
+    pack2.export(out.path(), &ExportOptions { replace: true, ..named("X") }).unwrap();
+    assert!(!out.path().join("X/apps/scalable/old.svg").exists());
+    assert_eq!(fs::read(out.path().join("X/apps/scalable/maps.svg")).unwrap(), svg("unsaved"));
+    let mut left: Vec<_> = fs::read_dir(out.path()).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    left.sort();
+    assert_eq!(left, ["Other", "X", "X-dark"]);
+}
+
+#[test]
+fn a_pack_is_never_exported_over_itself() {
+    let (d, pack) = open();
+    let out = d.path().join("icons");
+    pack.export(&out, &named("X")).unwrap();
+    let theme = Pack::open(out.join("X")).unwrap();
+    let before = snapshot(&out);
+    assert!(matches!(theme.export(&out, &ExportOptions { replace: true, ..named("X") }), Err(Error::OverItself(_))));
+    // By way of a link, too.
+    symlink(&out, d.path().join("link")).unwrap();
+    assert!(matches!(theme.export(d.path().join("link"), &ExportOptions { replace: true, ..named("X") }), Err(Error::OverItself(_))));
+    // A linked theme is unlinked, not emptied.
+    let other = tempfile::tempdir().unwrap();
+    symlink(out.join("X"), other.path().join("Y")).unwrap();
+    pack.export(other.path(), &ExportOptions { replace: true, ..named("Y") }).unwrap();
+    assert_eq!(snapshot(&out), before);
+}
+
+#[test]
+fn archives_hold_the_same_as_folders() {
+    let (_d, pack) = open();
+    let out = tempfile::tempdir().unwrap();
+    let file = out.path().join("x.tar.gz");
+    let teal = ExportOptions { accent: Some("teal".into()), ..named("X-teal") };
+    pack.export_archive(&file, &[named("X"), teal]).unwrap();
+    assert_eq!(fs::read_dir(out.path()).unwrap().count(), 1);
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    tar::Archive::new(flate2::read::GzDecoder::new(fs::File::open(&file).unwrap())).unpack(a.path()).unwrap();
+    pack.export(b.path(), &named("X")).unwrap();
+    let names = |d: &std::path::Path| snapshot(d).into_iter().map(|(k, v)| (k, v.split_once('{').map_or(v.clone(), |(_, r)| r.split_once('}').unwrap().1.to_owned()))).collect::<Vec<_>>();
+    assert_eq!(names(&a.path().join("X")), names(&b.path().join("X")));
+    assert!(a.path().join("X-teal-dark/index.theme").exists());
 }

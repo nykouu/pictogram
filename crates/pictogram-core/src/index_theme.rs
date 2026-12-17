@@ -72,6 +72,30 @@ impl IndexTheme {
             .collect()
     }
 
+    /// Tells KDE that the icons take the desktop's colors.
+    pub(crate) fn following_colors(&self) -> Self {
+        if self.get("FollowsColorScheme").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
+            return self.clone();
+        }
+        let mut text = String::new();
+        let mut in_theme = false;
+        for line in self.text.split_inclusive('\n') {
+            let t = line.trim();
+            if in_theme && t.split_once('=').is_some_and(|(k, _)| k.trim() == "FollowsColorScheme") {
+                continue;
+            }
+            text.push_str(line);
+            if t.starts_with('[') {
+                in_theme = t == "[Icon Theme]";
+                if in_theme {
+                    text.push_str(if line.ends_with('\n') { "" } else { "\n" });
+                    text.push_str("FollowsColorScheme=true\n");
+                }
+            }
+        }
+        Self { text }
+    }
+
     /// The same file with another theme name. Nothing else changes.
     pub fn with_name(&self, name: &str) -> String {
         let mut in_theme = false;
@@ -118,6 +142,16 @@ mod tests {
     fn renaming_touches_one_line() {
         let i = IndexTheme::parse(TEXT).unwrap();
         assert_eq!(i.with_name("New"), TEXT.replace("Name=Old", "Name=New"));
+    }
+
+    #[test]
+    fn colors_are_followed_once() {
+        let with = |line: &str| IndexTheme::parse(TEXT.replace("Name=Old\n", &format!("Name=Old\n{line}"))).unwrap().following_colors();
+        for index in [with(""), with("FollowsColorScheme=false\n"), with("FollowsColorScheme=true\n")] {
+            assert_eq!(index.get("FollowsColorScheme"), Some("true"));
+            assert_eq!(index.text.matches("FollowsColorScheme").count(), 1);
+            assert_eq!(index.name(), "Old");
+        }
     }
 
     #[test]

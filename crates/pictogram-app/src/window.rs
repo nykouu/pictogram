@@ -14,6 +14,7 @@ use crate::{
     catalog::{self, Category, DarkSide, Entry, IconItem, InstalledApps},
     details::Details,
     editing::{self, Editing},
+    export_dialog,
     recent,
     recolor_dialog::{self, Subject},
     render::Renderer,
@@ -213,6 +214,7 @@ impl Window {
             entry("edit", |w| w.edit(Side::Light)),
             entry("add-name", |w| w.ask_for_name()),
             entry("accent", |w| w.choose_accent()),
+            entry("export", |w| w.export()),
             entry("new-icon", |w| w.build(None)),
             entry("build", |w| w.build(w.selected())),
         ]);
@@ -844,6 +846,17 @@ impl Window {
         }
     }
 
+    fn export(&self) {
+        // A copy, so that the pack stays free while the export runs.
+        let Some(pack) = self.imp().pack.borrow().clone() else { return };
+        let this = self.downgrade();
+        export_dialog::show(self, pack, move |text| {
+            if let Some(this) = this.upgrade() {
+                this.say(text);
+            }
+        });
+    }
+
     /// Builds an icon from a background and a logo: `item`, or a new one.
     fn build(&self, item: Option<IconItem>) {
         let known = item.map(|i| (i.entry().id.clone(), i.entry().title.clone()));
@@ -1056,7 +1069,7 @@ impl Window {
         imp.undo_button.set_tooltip_text(Some(&undo.map_or("Undo".to_owned(), |l| format!("Undo “{l}”"))));
         imp.redo_button.set_tooltip_text(Some(&redo.map_or("Redo".to_owned(), |l| format!("Redo “{l}”"))));
         set("save", pack.as_ref().is_some_and(Pack::is_changed));
-        for name in ["reload", "close-pack", "search", "new-icon"] {
+        for name in ["reload", "close-pack", "search", "new-icon", "export"] {
             set(name, pack.is_some());
         }
         let selected = self.selected();

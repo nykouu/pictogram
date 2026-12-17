@@ -40,6 +40,8 @@ pub enum Error {
     Conflict(Vec<PathBuf>),
     #[error("{} is reached through a link, so it was not written", .0.display())]
     UnsafePath(PathBuf),
+    #[error("{} is where the pack itself is, so nothing was written there", .0.display())]
+    OverItself(PathBuf),
     #[error("{} already exists and is not empty", .0.display())]
     DestinationNotEmpty(PathBuf),
 }

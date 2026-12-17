@@ -16,6 +16,10 @@ own, for the light and the dark version together. The size, position and colors 
 be changed again later. Backgrounds come from `make/templates` and from a
 `pictogram/templates` folder of your own.
 
+**Export Pack** makes themes for GNOME and KDE: installed for you, as folders, or as
+an archive, in one color or in all of them. Folders can also follow Plasma's accent
+color by themselves.
+
 Choices that the icons can't show, such as which hues follow the accent, are kept
 in `pictogram.toml` in the pack's folder. Logos of built icons are in `pictogram/logos`.
 
@@ -54,7 +58,7 @@ scripts/install-local.sh
 | `build PACK ICON LOGO.svg --background NAME [--dark-background NAME]` | Builds an icon from a background and a logo |
 | `add-name PACK ICON NAME`, `remove-name PACK NAME` | Edits names |
 | `accent PACK ICON hue\|swap\|off [--hues 195-240] [--saturation 40]` | Chooses how an icon follows the accent and remakes its nine versions |
-| `export PACK FOLDER [--name] [--accent] [--apps]` | Writes installable themes |
+| `export PACK FOLDER [--name] [--accent] [--apps] [--live] [--replace]` | Writes installable themes, or an archive if `FOLDER` ends in `.tar.gz` |
 
 `PACK` is a source repo laid out like Adwair's or a finished theme. Editing
 commands save straight away, so keep the pack in Git.
