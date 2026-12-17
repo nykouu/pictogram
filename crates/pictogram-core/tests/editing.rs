@@ -1,0 +1,289 @@
+mod common;
+
+use std::{fs, os::unix::fs::{symlink, PermissionsExt}};
+
+use common::*;
+use pictogram_core::*;
+
+fn id(s: &str) -> IconId {
+    s.parse().unwrap()
+}
+
+fn open() -> (tempfile::TempDir, Pack) {
+    let dir = tempfile::tempdir().unwrap();
+    source_pack(dir.path());
+    let pack = Pack::open(dir.path()).unwrap();
+    (dir, pack)
+}
+
+const CALC: &str = "apps/scalable/calc.svg";
+const GNOME: &str = "apps/scalable/org.gnome.Calculator.svg";
+const KCALC: &str = "apps/scalable/kcalc.svg";
+
+#[test]
+fn layers_become_drawings_with_names() {
+    let (_d, pack) = open();
+    assert_eq!(pack.layout().kind, LayoutKind::Source);
+    assert_eq!(pack.layout().accents, ["blue", "teal"]);
+    let all = pack.drawings();
+    assert_eq!(all.len(), 3);
+    let calc = all.iter().find(|d| d.id == id(CALC)).unwrap();
+    assert_eq!(calc.aliases, [id(KCALC), id(GNOME)]);
+    assert!(calc.has_dark);
+    assert!(!all.iter().find(|d| d.id.name() == "maps").unwrap().has_dark);
+    // Folders exist only as accents, and are still found.
+    assert_eq!(all.iter().find(|d| d.id.name() == "folder").unwrap().aliases.len(), 1);
+}
+
+#[test]
+fn bad_links_are_named_and_never_followed() {
+    let (_d, pack) = open();
+    let got: Vec<_> = pack.light_view().problems().into_iter().map(|p| (p.icon.name().to_owned(), p.resolution)).collect();
+    let want = [("a", Resolution::Loop), ("b", Resolution::Loop), ("gone", Resolution::Broken), ("out", Resolution::Outside)];
+    assert_eq!(got, want.map(|(n, r)| (n.to_owned(), r)));
+}
+
+#[test]
+fn saving_without_edits_touches_nothing() {
+    let (d, mut pack) = open();
+    let before = snapshot(d.path());
+    assert_eq!(pack.save().unwrap(), SaveReport::default());
+    assert_eq!(snapshot(d.path()), before);
+}
+
+#[test]
+fn replacing_by_any_name_changes_one_file() {
+    let (d, mut pack) = open();
+    let before = snapshot(d.path());
+    let r = pack.replace(&id(KCALC), Side::Light, &svg("new")).unwrap();
+    assert_eq!(r.names.len(), 3);
+    assert!(r.outdated_accents.is_empty() && r.accent_unmatched, "the new picture has no blue in it");
+    assert_eq!(snapshot(d.path()), before, "nothing is written before saving");
+    for name in [CALC, GNOME, KCALC] {
+        assert_eq!(*pack.read_icon(&id(name), &Variant::default()).unwrap(), *svg("new"));
+    }
+    pack.save().unwrap();
+    let accents = ["blue", "teal"].map(|c| format!("make/generator/apps/{c}/calc.svg"));
+    assert_eq!(changed(&before, &snapshot(d.path())), [&accents[0], &accents[1], "src/apps/scalable/calc.svg"]);
+    assert!(!pack.is_changed());
+}
+
+#[test]
+fn a_missing_dark_version_can_be_added() {
+    let (d, mut pack) = open();
+    pack.replace(&id("apps/scalable/maps.svg"), Side::Dark, &svg("maps dark")).unwrap();
+    pack.save().unwrap();
+    assert_eq!(fs::read(d.path().join("make/generator/dark/maps.svg")).unwrap(), svg("maps dark"));
+    assert!(pack.drawings().iter().find(|d| d.id.name() == "maps").unwrap().has_dark);
+    let err = pack.replace(&id("places/scalable/folder.svg"), Side::Dark, &svg("x")).unwrap_err();
+    assert!(matches!(err, Error::NoDarkLayer(_)));
+}
+
+#[test]
+fn splitting_off_keeps_both_sides_and_the_names_behind_it() {
+    let (d, mut pack) = open();
+    pack.split_off(&id(GNOME)).unwrap();
+    pack.replace(&id(GNOME), Side::Light, &svg("own")).unwrap();
+    pack.save().unwrap();
+    let read = |n, dark| pack.read_icon(&id(n), &Variant { dark, ..Default::default() }).unwrap().to_vec();
+    assert_eq!(read(GNOME, false), svg("own"));
+    assert_eq!(read(GNOME, true), svg("calc dark"));
+    assert_eq!(read(KCALC, false), svg("calc"), "kcalc went by way of the split name");
+    assert_eq!(read(KCALC, true), svg("calc dark"));
+    assert!(fs::symlink_metadata(d.path().join("links/apps/scalable/org.gnome.Calculator.svg")).is_err());
+    // What was saved is what a fresh look finds.
+    assert_eq!(Pack::open(d.path()).unwrap().drawings(), pack.drawings());
+}
+
+#[test]
+fn names_can_be_added_and_removed() {
+    let (d, mut pack) = open();
+    pack.add_name(&id(KCALC), "speedcrunch").unwrap();
+    assert!(matches!(pack.add_name(&id(CALC), "maps"), Err(Error::AlreadyExists(_))));
+    for bad in ["", "../x", ".hidden", "a\nb"] {
+        assert!(matches!(pack.add_name(&id(CALC), bad), Err(Error::BadName(_))), "{bad:?}");
+    }
+    pack.remove_name(&id(GNOME)).unwrap();
+    assert!(matches!(pack.remove_name(&id(CALC)), Err(Error::NotAnAlias(_))));
+    pack.save().unwrap();
+    let links = d.path().join("links/apps/scalable");
+    assert_eq!(fs::read_link(links.join("speedcrunch.svg")).unwrap().to_str(), Some("calc.svg"));
+    assert_eq!(fs::read_link(links.join("kcalc.svg")).unwrap().to_str(), Some("calc.svg"));
+}
+
+#[test]
+fn undo_restores_every_byte_even_after_saving() {
+    let (d, mut pack) = open();
+    let strip = |m: std::collections::BTreeMap<String, String>| -> Vec<_> {
+        m.into_iter().map(|(k, v)| (k, v.split_once("} ").map_or(v.clone(), |x| x.1.to_owned()))).collect()
+    };
+    let before = strip(snapshot(d.path()));
+    pack.replace(&id(CALC), Side::Light, &svg("1")).unwrap();
+    pack.split_off(&id(GNOME)).unwrap();
+    pack.save().unwrap();
+    let after = strip(snapshot(d.path()));
+    pack.add_icon(&id("apps/scalable/new.svg"), &svg("n"), Some(&svg("nd"))).unwrap();
+    assert_eq!(pack.undo_label(), Some("Add new"));
+    while pack.undo().unwrap().is_some() {}
+    pack.save().unwrap();
+    assert_eq!(strip(snapshot(d.path())), before);
+    pack.redo().unwrap();
+    pack.redo().unwrap();
+    pack.save().unwrap();
+    assert_eq!(strip(snapshot(d.path())), after);
+}
+
+#[test]
+fn an_undone_edit_is_not_a_change() {
+    let (_d, mut pack) = open();
+    pack.replace(&id(CALC), Side::Light, &svg("1")).unwrap();
+    assert!(pack.is_changed());
+    pack.undo().unwrap();
+    assert!(!pack.is_changed());
+    assert_eq!(pack.save().unwrap(), SaveReport::default());
+}
+
+#[test]
+fn a_change_made_elsewhere_is_not_overwritten() {
+    let (d, mut pack) = open();
+    pack.replace(&id(CALC), Side::Light, &svg("mine")).unwrap();
+    pack.replace(&id("apps/scalable/maps.svg"), Side::Light, &svg("mine too")).unwrap();
+    put(d.path(), "src/apps/scalable/calc.svg", svg("from another program"));
+    let before = snapshot(d.path());
+    assert!(matches!(pack.save(), Err(Error::Conflict(p)) if p.len() == 1));
+    assert_eq!(snapshot(d.path()), before, "nothing at all is written");
+}
+
+#[test]
+fn only_svgs_are_accepted() {
+    let (_d, mut pack) = open();
+    for bad in [&b"\x89PNG"[..], b"", b"<svg>", b"<html xmlns='http://www.w3.org/1999/xhtml'/>", b"\xff\xfe"] {
+        assert!(matches!(pack.replace(&id(CALC), Side::Light, bad), Err(Error::BadSvg(_))));
+    }
+    assert!(!pack.is_changed());
+}
+
+#[test]
+fn saving_keeps_permissions_and_stays_inside_the_pack() {
+    let (d, mut pack) = open();
+    let calc = d.path().join("src/apps/scalable/calc.svg");
+    fs::set_permissions(&calc, fs::Permissions::from_mode(0o755)).unwrap();
+    pack.replace(&id(CALC), Side::Light, &svg("x")).unwrap();
+    pack.save().unwrap();
+    assert_eq!(fs::metadata(&calc).unwrap().permissions().mode() & 0o777, 0o755);
+
+    let outside = tempfile::tempdir().unwrap();
+    let apps = d.path().join("make/generator/dark");
+    fs::remove_dir_all(&apps).unwrap();
+    symlink(outside.path(), &apps).unwrap();
+    pack.replace(&id("apps/scalable/maps.svg"), Side::Dark, &svg("x")).unwrap();
+    assert!(matches!(pack.save(), Err(Error::UnsafePath(_))));
+    assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn a_finished_theme_opens_and_edits_too() {
+    let (d, pack) = open();
+    let out = d.path().join("out");
+    let options = ExportOptions { name: "Mine".into(), accent: Some("teal".into()), accent_apps: true };
+    let report = pack.export(&out, &options).unwrap();
+    assert_eq!(report.themes.len(), 2);
+    assert!(matches!(pack.export(&out, &options), Err(Error::DestinationNotEmpty(_))));
+    assert!(matches!(pack.export(&out, &ExportOptions { accent: Some("mauve".into()), name: "Z".into(), ..Default::default() }), Err(Error::NoSuchAccent(_))));
+
+    let mut theme = Pack::open(out.join("Mine")).unwrap();
+    assert_eq!((theme.layout().kind, theme.index().name()), (LayoutKind::Theme, "Mine"));
+    assert!(theme.light_view().problems().is_empty());
+    assert_eq!(*theme.read_icon(&id(KCALC), &Variant::default()).unwrap(), *svg("calc teal"));
+    theme.split_off(&id(GNOME)).unwrap();
+    theme.save().unwrap();
+    assert!(fs::symlink_metadata(out.join("Mine").join(GNOME)).unwrap().is_file());
+}
+
+#[test]
+fn other_folders_are_refused() {
+    let d = tempfile::tempdir().unwrap();
+    assert!(matches!(Pack::open(d.path()), Err(Error::NotAPack(_))));
+}
+
+#[test]
+fn sources_follow_unsaved_edits() {
+    let (d, mut pack) = open();
+    let source = |pack: &Pack, n, dark| pack.source(&id(n), &if dark { pack.dark_view() } else { pack.light_view() });
+    assert_eq!(source(&pack, KCALC, false), Some(Source::Disk(pack.root().join("src").join(CALC))));
+    assert_eq!(source(&pack, "apps/scalable/maps.svg", true), None);
+    assert!(pack.can_be_dark("apps/scalable") && !pack.can_be_dark("places/scalable"));
+    pack.replace(&id("apps/scalable/maps.svg"), Side::Light, &svg("new")).unwrap();
+    assert_eq!(source(&pack, "apps/scalable/maps.svg", false), Some(Source::Memory(svg("new").into())));
+    assert_eq!(pack.unsaved().into_iter().collect::<Vec<_>>(), ["src/apps/scalable/maps.svg"]);
+    pack.save().unwrap();
+    assert!(pack.unsaved().is_empty() && d.path().exists());
+}
+
+fn blue_svg() -> Vec<u8> {
+    br##"<svg xmlns="http://www.w3.org/2000/svg"><path fill="#3584e4"/><path fill="#e01b24"/></svg>"##.to_vec()
+}
+
+fn text(pack: &Pack, n: &str, accent: &str, dark: bool) -> String {
+    let variant = Variant { dark, accent: Some(accent.into()), accent_apps: true };
+    String::from_utf8(pack.read_icon(&id(n), &variant).unwrap().to_vec()).unwrap()
+}
+
+#[test]
+fn accent_versions_follow_a_replacement_in_one_step() {
+    let (d, mut pack) = open();
+    let before = snapshot(d.path());
+    let r = pack.replace(&id(CALC), Side::Light, &blue_svg()).unwrap();
+    assert!(!r.accent_unmatched);
+    let teal = text(&pack, KCALC, "teal", false);
+    assert!(teal.contains("#2190a4") && teal.contains("#e01b24"), "{teal}");
+    assert!(text(&pack, CALC, "teal", true).contains("calc dark teal"), "the dark side was left alone");
+    pack.undo().unwrap();
+    pack.save().unwrap();
+    assert_eq!(snapshot(d.path()), before);
+}
+
+#[test]
+fn a_new_icon_can_be_made_to_follow_the_accent_and_stop_again() {
+    let (d, mut pack) = open();
+    let maps = id("apps/scalable/maps.svg");
+    pack.replace(&maps, Side::Light, &blue_svg()).unwrap();
+    pack.replace(&maps, Side::Dark, &blue_svg()).unwrap();
+    assert_eq!(pack.accent_rule(&maps), None);
+    let rule = AccentRule::Hue(HueRange { from: 195.0, to: 240.0, saturation: 0.4 });
+    pack.set_accent_rule(&maps, rule).unwrap();
+    pack.save().unwrap();
+
+    let mut pack = Pack::open(d.path()).unwrap();
+    assert_eq!(pack.accent_rule(&maps), Some(rule), "the choice is in the pack");
+    for dark in [false, true] {
+        assert!(text(&pack, "apps/scalable/maps.svg", "teal", dark).contains("#2190a4"));
+    }
+    // A name split off goes on following.
+    pack.add_name(&maps, "marble").unwrap();
+    pack.split_off(&id("apps/scalable/marble.svg")).unwrap();
+    assert!(text(&pack, "apps/scalable/marble.svg", "teal", true).contains("#2190a4"));
+
+    pack.set_accent_rule(&maps, AccentRule::Off).unwrap();
+    assert!(!pack.follows_accent(&maps));
+    assert!(text(&pack, "apps/scalable/maps.svg", "teal", false).contains("#3584e4"));
+}
+
+#[test]
+fn a_folder_changed_in_one_accent_changes_in_all() {
+    let (_d, mut pack) = open();
+    let folder = id("places/scalable/folder.svg");
+    let new = br##"<svg xmlns="http://www.w3.org/2000/svg"><path fill="#3a87e5"/></svg>"##;
+    pack.replace(&folder, Side::Light, new).unwrap();
+    assert!(text(&pack, "places/scalable/folder.svg", "teal", false).contains("#2190a4"));
+    assert_eq!(text(&pack, "places/scalable/folder.svg", "blue", false).as_bytes(), new);
+}
+
+#[test]
+fn unreadable_settings_are_not_overwritten() {
+    let (d, _) = open();
+    put(d.path(), SETTINGS_FILE, "oops [");
+    let mut pack = Pack::open(d.path()).unwrap();
+    assert!(matches!(pack.set_accent_rule(&id(CALC), AccentRule::Off), Err(Error::BadSettings(_))));
+    assert!(!pack.is_changed());
+}

@@ -1,0 +1,15 @@
+[package]
+name = "pictogram-cli"
+description = "Command-line front end for pictogram-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "pictogram"
+path = "src/main.rs"
+
+[dependencies]
+pictogram-core = { path = "../pictogram-core" }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }

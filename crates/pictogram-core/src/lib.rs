@@ -1,0 +1,27 @@
+//! Core library for Pictogram.
+//!
+//! A [`Pack`] is opened from a folder, edited in memory, and saved back.
+//! Saving writes only the files that were changed, so an untouched pack stays
+//! byte for byte the same. No part of this crate depends on a user interface.
+
+mod error;
+mod export;
+mod icon;
+mod index_theme;
+mod layout;
+mod pack;
+mod recolor;
+mod settings;
+mod tree;
+mod view;
+
+pub use error::{Error, Result};
+pub use export::{ExportOptions, ExportReport};
+pub use icon::IconId;
+pub use index_theme::{DirInfo, IndexTheme};
+pub use layout::{Layer, Layout, LayoutKind, Role};
+pub use pack::{Drawing, Pack, ReplaceReport, SaveReport, Side, Source};
+pub use recolor::{colors, find_accent, hue_and_saturation, matching_colors, recolor, Accent, AccentRule, HueRange, ACCENTS};
+pub use settings::SETTINGS_FILE;
+pub use tree::Node;
+pub use view::{Problem, Resolution, Variant, View};

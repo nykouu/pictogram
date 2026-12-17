@@ -1,0 +1,74 @@
+# Pictogram
+
+An editor for Linux icon packs, for GNOME and KDE. Pictogram is a working title.
+
+Opens a source repo laid out like [Adwair](https://github.com/kusaida/Adwair)'s,
+or any finished icon theme. It shows every icon in light and dark, finds missing
+dark versions and installed apps the pack doesn't cover, and edits icons, their
+names and their accent colors, all with undo. Nothing is written until **Save**,
+and then only the files that changed.
+
+**Edit** opens a working copy in your SVG editor. Each time you save there, the
+icon in Pictogram updates as one more change you can undo.
+
+Choices that the icons can't show, such as which hues follow the accent, are kept
+in `pictogram.toml` in the pack's folder.
+
+## Build
+
+Needs Rust, GTK 4.14 and libadwaita 1.5 or newer. On Arch and CachyOS:
+
+```sh
+sudo pacman -S --needed base-devel rust gtk4 libadwaita libxml2
+```
+
+Run it from here:
+
+```sh
+cargo run --release --bin pictogram-gtk -- ~/path/to/pack
+```
+
+Or install it for the current user, with an entry in the app list:
+
+```sh
+scripts/install-local.sh
+```
+
+## Command line
+
+`cargo build --release` also makes `target/release/pictogram`.
+
+| Command | What it does |
+|---|---|
+| `info PACK` | Counts drawings, names and dark versions, and lists broken links |
+| `list PACK [--search TEXT] [--no-dark]` | Lists drawings |
+| `show PACK ICON` | Shows every name an icon has |
+| `replace PACK ICON NEW.svg [--dark]` | Replaces an icon for all of its names |
+| `split PACK NAME` | Turns an extra name into its own icon |
+| `add-name PACK ICON NAME`, `remove-name PACK NAME` | Edits names |
+| `accent PACK ICON hue\|swap\|off [--hues 195-240] [--saturation 40]` | Chooses how an icon follows the accent and remakes its nine versions |
+| `export PACK FOLDER [--name] [--accent] [--apps]` | Writes installable themes |
+
+`PACK` is a source repo laid out like Adwair's or a finished theme. Editing
+commands save straight away, so keep the pack in Git.
+
+## Tests
+
+```sh
+cargo test
+ADWAIR_DIR=~/Projects/Adwair cargo test --release --test adwair
+scripts/compare-with-installer.sh ~/Projects/Adwair
+```
+
+## Layout
+
+- `crates/pictogram-core`: opens, edits, saves and exports packs. No interface code.
+- `crates/pictogram-cli`: the `pictogram` command.
+- `crates/pictogram-app`: the libadwaita app, `pictogram-gtk`.
+
+## License
+
+GPL-3.0-or-later
+
+The accent color math follows `make/generator/colors.py` from
+[Adwair](https://github.com/kusaida/Adwair) by kusaida, also GPL-3.0.

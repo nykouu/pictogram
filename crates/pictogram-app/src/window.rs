@@ -1,0 +1,1062 @@
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    path::{Path, PathBuf},
+    rc::Rc,
+};
+
+use adw::{prelude::*, subclass::prelude::*};
+use gtk::{gdk, gio, glib, CompositeTemplate};
+use pictogram_core::{AccentRule, IconId, Pack, ReplaceReport, Side};
+
+use crate::{
+    catalog::{self, Category, DarkSide, Entry, IconItem, InstalledApps},
+    details::Details,
+    editing::{self, Editing},
+    recent,
+    recolor_dialog::{self, Subject},
+    render::Renderer,
+    tile::{Sides, Tile},
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Section {
+    Category(Category),
+    NoDark,
+    NotCovered,
+    Unsaved,
+}
+
+impl Section {
+    fn title(self) -> &'static str {
+        match self {
+            Self::Category(c) => c.title(),
+            Self::NoDark => "No Dark Version",
+            Self::NotCovered => "Apps Without Icons",
+            Self::Unsaved => "Unsaved Changes",
+        }
+    }
+
+    fn icon(self) -> &'static str {
+        match self {
+            Self::Category(c) => c.icon(),
+            Self::NoDark => "weather-clear-night-symbolic",
+            Self::NotCovered => "dialog-question-symbolic",
+            Self::Unsaved => "document-edit-symbolic",
+        }
+    }
+
+    fn holds(self, entry: &Entry) -> bool {
+        match self {
+            Self::Category(c) => entry.category == c && entry.in_pack(),
+            Self::NoDark => entry.dark == DarkSide::Missing && entry.in_pack(),
+            Self::NotCovered => !entry.in_pack(),
+            Self::Unsaved => entry.unsaved,
+        }
+    }
+}
+
+struct SectionRow {
+    section: Section,
+    row: gtk::ListBoxRow,
+    count: gtk::Label,
+}
+
+mod imp {
+    use super::*;
+
+    #[derive(CompositeTemplate, Default)]
+    #[template(file = "window.ui")]
+    pub struct Window {
+        #[template_child]
+        pub toasts: TemplateChild<adw::ToastOverlay>,
+        #[template_child]
+        pub pages: TemplateChild<gtk::Stack>,
+        #[template_child]
+        pub logo: TemplateChild<gtk::Image>,
+        #[template_child]
+        pub recent_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub sidebar_split: TemplateChild<adw::NavigationSplitView>,
+        #[template_child]
+        pub sidebar_page: TemplateChild<adw::NavigationPage>,
+        #[template_child]
+        pub content_page: TemplateChild<adw::NavigationPage>,
+        #[template_child]
+        pub sections: TemplateChild<gtk::ListBox>,
+        #[template_child]
+        pub heading: TemplateChild<adw::WindowTitle>,
+        #[template_child]
+        pub undo_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub redo_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub details_split: TemplateChild<adw::OverlaySplitView>,
+        #[template_child]
+        pub details: TemplateChild<Details>,
+        #[template_child]
+        pub search: TemplateChild<gtk::SearchEntry>,
+        #[template_child]
+        pub show_both: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
+        pub show_light: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
+        pub show_dark: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
+        pub grid_pages: TemplateChild<gtk::Stack>,
+        #[template_child]
+        pub scroller: TemplateChild<gtk::ScrolledWindow>,
+        #[template_child]
+        pub grid: TemplateChild<gtk::GridView>,
+        #[template_child]
+        pub empty: TemplateChild<adw::StatusPage>,
+
+        pub pack: RefCell<Option<Pack>>,
+        pub apps: RefCell<InstalledApps>,
+        pub store: RefCell<Option<gio::ListStore>>,
+        pub filter: RefCell<Option<gtk::CustomFilter>>,
+        pub selection: RefCell<Option<gtk::SingleSelection>>,
+        pub(super) section_rows: RefCell<Vec<SectionRow>>,
+        pub(super) section: Rc<Cell<Option<Section>>>,
+        pub query: Rc<RefCell<String>>,
+        pub tiles: RefCell<Vec<glib::WeakRef<Tile>>>,
+        pub sides: Cell<Sides>,
+        pub recent_rows: RefCell<Vec<adw::ActionRow>>,
+        pub toast: RefCell<Option<adw::Toast>>,
+        pub close_anyway: Cell<bool>,
+        pub editing: Editing,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Window {
+        const NAME: &'static str = "PictogramWindow";
+        type Type = super::Window;
+        type ParentType = adw::ApplicationWindow;
+
+        fn class_init(klass: &mut Self::Class) {
+            Details::ensure_type();
+            klass.bind_template();
+        }
+
+        fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
+            obj.init_template();
+        }
+    }
+
+    impl ObjectImpl for Window {
+        fn constructed(&self) {
+            self.parent_constructed();
+            let obj = self.obj();
+            obj.set_up_actions();
+            obj.set_up_grid();
+            obj.set_up_rest();
+            obj.update_recent();
+            obj.update_actions();
+        }
+    }
+
+    impl WidgetImpl for Window {}
+
+    impl WindowImpl for Window {
+        fn close_request(&self) -> glib::Propagation {
+            let changed = self.pack.borrow().as_ref().is_some_and(Pack::is_changed);
+            if changed && !self.close_anyway.get() {
+                let obj = self.obj().clone();
+                glib::spawn_future_local(async move {
+                    if obj.settle_changes().await {
+                        obj.imp().close_anyway.set(true);
+                        obj.close();
+                    }
+                });
+                return glib::Propagation::Stop;
+            }
+            self.parent_close_request()
+        }
+    }
+
+    impl ApplicationWindowImpl for Window {}
+    impl AdwApplicationWindowImpl for Window {}
+}
+
+glib::wrapper! {
+    pub struct Window(ObjectSubclass<imp::Window>)
+        @extends adw::ApplicationWindow, gtk::ApplicationWindow, gtk::Window, gtk::Widget,
+        @implements gio::ActionGroup, gio::ActionMap, gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget,
+            gtk::Native, gtk::Root, gtk::ShortcutManager;
+}
+
+impl Window {
+    pub fn new(app: &adw::Application) -> Self {
+        glib::Object::builder().property("application", app).build()
+    }
+
+    // ---- Setting up
+
+    fn set_up_actions(&self) {
+        let entry = |name: &str, run: fn(&Self)| {
+            gio::ActionEntry::builder(name).activate(move |window: &Self, _, _| run(window)).build()
+        };
+        self.add_action_entries([
+            entry("open", |w| w.choose_folder()),
+            entry("save", |w| {
+                w.save();
+            }),
+            entry("reload", |w| w.leave_pack(|w, path| w.open_now(path))),
+            entry("close-pack", |w| w.leave_pack(|w, _| w.show_start())),
+            entry("undo", |w| w.step(Pack::undo, "Undid")),
+            entry("redo", |w| w.step(Pack::redo, "Redid")),
+            entry("search", |w| {
+                w.imp().search.grab_focus();
+            }),
+            entry("replace", |w| w.choose_picture(Side::Light)),
+            entry("edit", |w| w.edit(Side::Light)),
+            entry("add-name", |w| w.ask_for_name()),
+            entry("accent", |w| w.choose_accent()),
+        ]);
+        let named = |name: &str, run: fn(&Self, IconId)| {
+            gio::ActionEntry::builder(name)
+                .parameter_type(Some(glib::VariantTy::STRING))
+                .activate(move |window: &Self, _, id| {
+                    if let Some(id) = id.and_then(|v| v.str()).and_then(|s| s.parse().ok()) {
+                        run(window, id);
+                    }
+                })
+                .build()
+        };
+        self.add_action_entries([
+            named("copy-name", |w, id| {
+                w.clipboard().set_text(id.name());
+                w.say("Name copied");
+            }),
+            named("split-name", |w, id| {
+                let name = id.name().to_owned();
+                w.change(|pack| pack.split_off(&id), &format!("{name} is a separate icon now"), Some(id.clone()));
+            }),
+            named("remove-name", |w, id| {
+                let name = id.name().to_owned();
+                w.change(|pack| pack.remove_name(&id), &format!("{name} removed"), None);
+            }),
+            gio::ActionEntry::builder("svg-editor")
+                .parameter_type(Some(glib::VariantTy::STRING))
+                .state(editing::editor().and_then(|a| a.id()).unwrap_or_default().as_str().to_variant())
+                .activate(|w: &Self, action, id| {
+                    if let Some(id) = id {
+                        editing::choose_editor(id.str().unwrap_or_default());
+                        action.set_state(id);
+                        w.imp().details.update_editor();
+                    }
+                })
+                .build(),
+        ]);
+        let shortcuts = gtk::Builder::from_string(include_str!("shortcuts.ui"));
+        self.set_help_overlay(shortcuts.object::<gtk::ShortcutsWindow>("help_overlay").as_ref());
+    }
+
+    fn set_up_grid(&self) {
+        let imp = self.imp();
+        let store = gio::ListStore::new::<IconItem>();
+        let (section, query) = (imp.section.clone(), imp.query.clone());
+        let filter = gtk::CustomFilter::new(move |object| {
+            let item = object.downcast_ref::<IconItem>().expect("the store holds icons");
+            let entry = item.entry();
+            section.get().is_some_and(|s| s.holds(&entry)) && entry.matches(&query.borrow())
+        });
+        let filtered = gtk::FilterListModel::new(Some(store.clone()), Some(filter.clone()));
+        let selection = gtk::SingleSelection::builder().model(&filtered).autoselect(false).can_unselect(true).build();
+
+        let factory = gtk::SignalListItemFactory::new();
+        let this = self.downgrade();
+        factory.connect_setup(move |_, object| {
+            let Some(this) = this.upgrade() else { return };
+            let tile = Tile::new();
+            this.imp().tiles.borrow_mut().push(tile.downgrade());
+            object.downcast_ref::<gtk::ListItem>().expect("a grid cell").set_child(Some(&tile));
+        });
+        let this = self.downgrade();
+        factory.connect_bind(move |_, object| {
+            let Some(this) = this.upgrade() else { return };
+            let cell = object.downcast_ref::<gtk::ListItem>().expect("a grid cell");
+            let (Some(tile), Some(item)) = (cell.child().and_downcast::<Tile>(), cell.item().and_downcast::<IconItem>()) else { return };
+            cell.set_accessible_label(&item.entry().title);
+            tile.bind(&item, this.imp().sides.get());
+        });
+        factory.connect_unbind(|_, object| {
+            let cell = object.downcast_ref::<gtk::ListItem>().expect("a grid cell");
+            if let Some(tile) = cell.child().and_downcast::<Tile>() {
+                tile.unbind();
+            }
+        });
+        imp.grid.set_factory(Some(&factory));
+        imp.grid.set_model(Some(&selection));
+
+        let this = self.downgrade();
+        selection.connect_selected_item_notify(move |selection| {
+            if let Some(this) = this.upgrade() {
+                let item = selection.selected_item().and_downcast::<IconItem>();
+                this.imp().details.show(item.as_ref());
+                this.update_actions();
+            }
+        });
+        // On a narrow window the pane covers the grid, so a click has to ask for it.
+        let this = self.downgrade();
+        imp.grid.connect_activate(move |_, _| {
+            if let Some(this) = this.upgrade() {
+                this.imp().details_split.set_show_sidebar(true);
+            }
+        });
+        let this = self.downgrade();
+        filtered.connect_items_changed(move |_, _, _, _| {
+            if let Some(this) = this.upgrade() {
+                this.update_heading();
+            }
+        });
+        imp.store.replace(Some(store));
+        imp.filter.replace(Some(filter));
+        imp.selection.replace(Some(selection));
+    }
+
+    fn set_up_rest(&self) {
+        let imp = self.imp();
+        let logo = glib::Bytes::from_static(include_bytes!("../data/io.github.nykouu.Pictogram.svg"));
+        if let Ok(texture) = gdk::Texture::from_bytes(&logo) {
+            imp.logo.set_paintable(Some(&texture));
+        }
+
+        let this = self.downgrade();
+        imp.search.connect_search_changed(move |entry| {
+            if let Some(this) = this.upgrade() {
+                this.imp().query.replace(entry.text().trim().to_lowercase());
+                this.refilter();
+            }
+        });
+        imp.search.set_key_capture_widget(Some(&*imp.grid));
+
+        let this = self.downgrade();
+        imp.sections.connect_row_selected(move |_, row| {
+            let (Some(this), Some(row)) = (this.upgrade(), row) else { return };
+            let section = this.imp().section_rows.borrow().iter().find(|s| s.row == *row).map(|s| s.section);
+            this.imp().section.set(section);
+            this.refilter();
+        });
+        let this = self.downgrade();
+        imp.sections.connect_row_activated(move |_, _| {
+            if let Some(this) = this.upgrade() {
+                this.imp().sidebar_split.set_show_content(true);
+            }
+        });
+
+        for (button, sides) in [(&imp.show_both, Sides::Both), (&imp.show_light, Sides::Light), (&imp.show_dark, Sides::Dark)] {
+            let this = self.downgrade();
+            button.connect_toggled(move |button| {
+                let Some(this) = this.upgrade().filter(|_| button.is_active()) else { return };
+                this.imp().sides.set(sides);
+                this.imp().tiles.borrow_mut().retain(|t| match t.upgrade() {
+                    Some(tile) => {
+                        tile.set_sides(sides);
+                        true
+                    }
+                    None => false,
+                });
+            });
+        }
+
+        let this = self.downgrade();
+        imp.details.connect_choose(move |side| {
+            if let Some(this) = this.upgrade() {
+                this.choose_picture(side);
+            }
+        });
+        let this = self.downgrade();
+        imp.details.connect_edit(move |side| {
+            if let Some(this) = this.upgrade() {
+                this.edit(side);
+            }
+        });
+        let this = self.downgrade();
+        imp.details.connect_dropped(move |side, file| {
+            if let Some(this) = this.upgrade() {
+                this.use_picture(side, file);
+            }
+        });
+        // Start with the pane open only where it doesn't cover anything.
+        imp.details_split.connect_collapsed_notify(|split| split.set_show_sidebar(!split.is_collapsed()));
+    }
+
+    // ---- Opening
+
+    fn choose_folder(&self) {
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            let dialog = gtk::FileDialog::builder().title("Open Icon Pack").modal(true).build();
+            if let Ok(folder) = dialog.select_folder_future(Some(&this)).await {
+                match folder.path() {
+                    Some(path) => this.open(path),
+                    None => this.say("Only folders on this computer can be opened"),
+                }
+            }
+        });
+    }
+
+    /// Opens a pack, after asking about unsaved changes to the one before.
+    pub fn open(&self, path: PathBuf) {
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            if this.settle_changes().await {
+                this.open_now(path);
+            }
+        });
+    }
+
+    fn open_now(&self, path: PathBuf) {
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            let imp = this.imp();
+            let before = imp.pages.visible_child_name();
+            let same = imp.pack.borrow().as_ref().is_some_and(|p| p.root() == path);
+            if !same {
+                imp.pages.set_visible_child_name("loading");
+            }
+            let folder = path.clone();
+            let opened = gio::spawn_blocking(move || {
+                let pack = Pack::open(&folder)?;
+                let apps = catalog::installed_apps();
+                let entries = catalog::build(&pack, &apps);
+                Ok::<_, pictogram_core::Error>((pack, apps, entries))
+            })
+            .await;
+            match opened {
+                Ok(Ok((pack, apps, entries))) => this.show_pack(pack, apps, entries, same),
+                Ok(Err(error)) => {
+                    imp.pages.set_visible_child_name(before.as_deref().unwrap_or("start"));
+                    this.explain(&format!("Couldn’t Open “{}”", file_name(&path)), &sentence(&error)).await;
+                }
+                Err(_) => {
+                    imp.pages.set_visible_child_name("start");
+                    this.explain("Couldn’t Open Pack", "Something went wrong while reading it").await;
+                }
+            }
+        });
+    }
+
+    fn show_pack(&self, pack: Pack, apps: InstalledApps, entries: Vec<Entry>, reload: bool) {
+        let imp = self.imp();
+        Renderer::shared().clear();
+        recent::add(pack.root());
+        self.update_recent();
+        let name = match pack.index().name() {
+            "" => file_name(pack.root()),
+            name => name.to_owned(),
+        };
+        imp.sidebar_page.set_title(&name);
+        self.set_title(Some(&format!("{name} – Pictogram")));
+        imp.details.set_apps(apps.clone());
+        imp.apps.replace(apps);
+        imp.pack.replace(Some(pack));
+        if reload {
+            self.update_entries(entries);
+        } else {
+            imp.editing.stop();
+            imp.search.set_text("");
+            imp.query.replace(String::new());
+            self.fill(entries);
+            self.build_sections();
+            imp.details_split.set_show_sidebar(!imp.details_split.is_collapsed());
+        }
+        self.update_counts();
+        self.update_actions();
+        imp.pages.set_visible_child_name("pack");
+        imp.grid.grab_focus();
+    }
+
+    fn show_start(&self) {
+        let imp = self.imp();
+        imp.pack.replace(None);
+        imp.editing.stop();
+        self.fill(Vec::new());
+        self.set_title(Some("Pictogram"));
+        self.update_actions();
+        imp.pages.set_visible_child_name("start");
+    }
+
+    /// Asks about unsaved changes, then does `then` with the pack's folder.
+    fn leave_pack(&self, then: fn(&Self, PathBuf)) {
+        let Some(root) = self.imp().pack.borrow().as_ref().map(|p| p.root().to_owned()) else { return };
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            if this.settle_changes().await {
+                then(&this, root);
+            }
+        });
+    }
+
+    fn update_recent(&self) {
+        let imp = self.imp();
+        for row in imp.recent_rows.take() {
+            imp.recent_group.remove(&row);
+        }
+        for path in recent::list() {
+            let row = adw::ActionRow::builder()
+                .title(glib::markup_escape_text(&file_name(&path)))
+                .subtitle(glib::markup_escape_text(&short_path(&path)))
+                .activatable(true)
+                .build();
+            row.add_prefix(&gtk::Image::from_icon_name("folder-symbolic"));
+            row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+            let this = self.downgrade();
+            row.connect_activated(move |_| {
+                if let Some(this) = this.upgrade() {
+                    this.open(path.clone());
+                }
+            });
+            imp.recent_group.add(&row);
+            imp.recent_rows.borrow_mut().push(row);
+        }
+        imp.recent_group.set_visible(!imp.recent_rows.borrow().is_empty());
+    }
+
+    // ---- The grid and the sidebar
+
+    fn store(&self) -> gio::ListStore {
+        self.imp().store.borrow().clone().expect("set up with the window")
+    }
+
+    fn items(&self) -> impl Iterator<Item = IconItem> {
+        let store = self.store();
+        (0..store.n_items()).filter_map(move |i| store.item(i).and_downcast())
+    }
+
+    fn fill(&self, entries: Vec<Entry>) {
+        let items: Vec<_> = entries.into_iter().map(IconItem::new).collect();
+        let store = self.store();
+        store.splice(0, store.n_items(), &items);
+    }
+
+    /// Takes in an edited pack. Items are kept where possible, so the grid
+    /// stays where it is.
+    fn update_entries(&self, entries: Vec<Entry>) {
+        let imp = self.imp();
+        let selection = imp.selection.borrow().clone().expect("set up with the window");
+        let selected = selection.selected_item().and_downcast::<IconItem>();
+        let old: Vec<_> = self.items().collect();
+        let same = old.len() == entries.len() && old.iter().zip(&entries).all(|(item, entry)| item.entry().id == entry.id);
+        if same {
+            old.iter().zip(entries).for_each(|(item, entry)| item.update(entry));
+        } else {
+            let mut known: HashMap<_, _> = old.into_iter().map(|item| (item.entry().id.clone(), item.clone())).collect();
+            let items: Vec<_> = entries
+                .into_iter()
+                .map(|entry| match known.remove(&entry.id) {
+                    Some(item) => {
+                        item.update(entry);
+                        item
+                    }
+                    None => IconItem::new(entry),
+                })
+                .collect();
+            let store = self.store();
+            store.splice(0, store.n_items(), &items);
+        }
+        self.update_counts();
+        self.refilter();
+        if let Some(selected) = selected {
+            let at = (0..selection.n_items()).find(|i| selection.item(*i).and_downcast::<IconItem>().as_ref() == Some(&selected));
+            selection.set_selected(at.unwrap_or(gtk::INVALID_LIST_POSITION));
+        }
+        self.update_actions();
+    }
+
+    fn rebuild(&self) {
+        let entries = {
+            let pack = self.imp().pack.borrow();
+            let Some(pack) = &*pack else { return };
+            catalog::build(pack, &self.imp().apps.borrow())
+        };
+        self.update_entries(entries);
+    }
+
+    fn build_sections(&self) {
+        let imp = self.imp();
+        imp.section_rows.take();
+        imp.sections.remove_all();
+        let has = |section: Section| self.items().any(|i| section.holds(&i.entry()));
+        let mut sections: Vec<_> = Category::ALL.into_iter().map(Section::Category).filter(|s| has(*s)).collect();
+        let to_do = sections.len();
+        sections.extend([Section::NoDark, Section::NotCovered].into_iter().filter(|s| has(*s)));
+        sections.push(Section::Unsaved);
+        for (i, section) in sections.into_iter().enumerate() {
+            if i == to_do {
+                let label = gtk::Label::builder()
+                    .label("To Do")
+                    .halign(gtk::Align::Start)
+                    .margin_top(12)
+                    .css_classes(["heading", "dim-label"])
+                    .build();
+                let row = gtk::ListBoxRow::builder().child(&label).selectable(false).activatable(false).can_focus(false).build();
+                imp.sections.append(&row);
+            }
+            let line = gtk::Box::builder().spacing(12).build();
+            line.append(&gtk::Image::from_icon_name(section.icon()));
+            line.append(&gtk::Label::builder().label(section.title()).hexpand(true).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build());
+            let count = gtk::Label::builder().css_classes(["dim-label", "numeric"]).build();
+            line.append(&count);
+            let row = gtk::ListBoxRow::builder().child(&line).build();
+            imp.sections.append(&row);
+            imp.section_rows.borrow_mut().push(SectionRow { section, row, count });
+        }
+        let first = imp.section_rows.borrow().first().map(|s| s.row.clone());
+        imp.sections.select_row(first.as_ref());
+    }
+
+    fn update_counts(&self) {
+        for s in self.imp().section_rows.borrow().iter() {
+            let n = self.items().filter(|i| s.section.holds(&i.entry())).count();
+            s.count.set_label(&with_commas(n));
+            s.count.set_visible(n > 0);
+        }
+    }
+
+    fn refilter(&self) {
+        if let Some(filter) = &*self.imp().filter.borrow() {
+            filter.changed(gtk::FilterChange::Different);
+        }
+        self.update_heading();
+    }
+
+    fn update_heading(&self) {
+        let imp = self.imp();
+        let Some(section) = imp.section.get() else { return };
+        let shown = imp.selection.borrow().as_ref().map_or(0, |s| s.n_items()) as usize;
+        imp.heading.set_title(section.title());
+        imp.heading.set_subtitle(&format!("{} {}", with_commas(shown), if shown == 1 { "icon" } else { "icons" }));
+        imp.content_page.set_title(section.title());
+        if shown > 0 {
+            imp.grid_pages.set_visible_child_name("grid");
+            return;
+        }
+        let (icon, title, text) = match section {
+            _ if !imp.query.borrow().is_empty() => ("edit-find-symbolic", "No Results Found", "Try a different search or section"),
+            Section::Unsaved => ("object-select-symbolic", "No Unsaved Changes", "Edited icons appear here until they are saved"),
+            Section::NoDark => ("object-select-symbolic", "All Done", "Every app icon has a dark version"),
+            Section::NotCovered => ("object-select-symbolic", "All Done", "Every installed app has an icon in this pack"),
+            Section::Category(_) => ("image-x-generic-symbolic", "No Icons", ""),
+        };
+        imp.empty.set_icon_name(Some(icon));
+        imp.empty.set_title(title);
+        imp.empty.set_description(Some(text).filter(|t| !t.is_empty()));
+        imp.grid_pages.set_visible_child_name("empty");
+    }
+
+    // ---- Editing
+
+    fn selected(&self) -> Option<IconItem> {
+        self.imp().selection.borrow().as_ref()?.selected_item().and_downcast()
+    }
+
+    fn choose_picture(&self, side: Side) {
+        if self.selected().is_none() {
+            return;
+        }
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            let filter = gtk::FileFilter::new();
+            filter.set_name(Some("SVG Images"));
+            filter.add_mime_type("image/svg+xml");
+            let filters = gio::ListStore::new::<gtk::FileFilter>();
+            filters.append(&filter);
+            let title = if side == Side::Dark { "Choose Dark Icon" } else { "Choose Icon" };
+            let dialog = gtk::FileDialog::builder().title(title).modal(true).filters(&filters).build();
+            if let Ok(file) = dialog.open_future(Some(&this)).await {
+                this.use_picture(side, file);
+            }
+        });
+    }
+
+    fn use_picture(&self, side: Side, file: gio::File) {
+        let Some(item) = self.selected() else { return };
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            let name = file.basename().map(|n| n.display().to_string()).unwrap_or_default();
+            let bytes = match file.load_contents_future().await {
+                Ok((bytes, _)) => bytes,
+                Err(error) => return this.explain(&format!("Couldn’t Read “{name}”"), error.message()).await,
+            };
+            let (id, title, in_pack) = {
+                let entry = item.entry();
+                (entry.id.clone(), entry.title.clone(), entry.in_pack())
+            };
+            let result = {
+                let mut pack = this.imp().pack.borrow_mut();
+                let Some(pack) = &mut *pack else { return };
+                if in_pack {
+                    pack.replace(&id, side, &bytes).map(|report| {
+                        let mut text = match report.names.len() {
+                            1 => format!("{title} replaced"),
+                            n => format!("{title} replaced for {n} names"),
+                        };
+                        text.push_str(accent_note(&report));
+                        text
+                    })
+                } else {
+                    pack.add_icon(&id, &bytes, None).map(|()| format!("{title} added"))
+                }
+            };
+            match result {
+                Ok(text) => {
+                    this.rebuild();
+                    this.say_with_undo(&text);
+                }
+                Err(error) => this.explain(&format!("Couldn’t Use “{name}”"), &sentence(&error)).await,
+            }
+        });
+    }
+
+    /// Opens a working copy in the SVG editor and takes in what it saves.
+    fn edit(&self, side: Side) {
+        let Some(item) = self.selected() else { return };
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            let (id, title, missing) = {
+                let entry = item.entry();
+                (entry.id.clone(), entry.title.clone(), entry.dark == DarkSide::Missing)
+            };
+            let Some(editor) = editing::editor() else {
+                return this.explain("No SVG Editor Found", "Install an app that edits SVG files, such as Inkscape").await;
+            };
+            let picture = {
+                let pack = this.imp().pack.borrow();
+                let Some(pack) = &*pack else { return };
+                // A missing dark version starts as a copy of the light one.
+                let from_dark = side == Side::Dark && !missing;
+                let view = if from_dark { pack.dark_view() } else { pack.light_view() };
+                pack.source(&id, &view).map(|source| match source {
+                    pictogram_core::Source::Memory(bytes) => Ok(bytes.to_vec()),
+                    pictogram_core::Source::Disk(path) => std::fs::read(path),
+                })
+            };
+            let picture = match picture {
+                Some(Ok(picture)) => picture,
+                Some(Err(error)) => return this.explain(&format!("Couldn’t Read “{title}”"), &error.to_string()).await,
+                None => return,
+            };
+            let window = this.downgrade();
+            let (taken, name) = (id.clone(), title.clone());
+            let started = this.imp().editing.start(&id, side, &picture, move |svg| {
+                if let Some(window) = window.upgrade() {
+                    window.take_edit(&taken, &name, side, &svg);
+                }
+            });
+            let opened = match started {
+                Ok(file) => editor.launch_uris_future(&[&file.uri()], Some(&WidgetExt::display(&this).app_launch_context())).await,
+                Err(error) => Err(error),
+            };
+            match opened {
+                Ok(()) => this.say(&format!("Changes to {title} appear here when they are saved in {}", editor.name())),
+                Err(error) => this.explain(&format!("Couldn’t Open {}", editor.name()), error.message()).await,
+            }
+        });
+    }
+
+    fn take_edit(&self, id: &IconId, title: &str, side: Side, svg: &[u8]) {
+        let result = match &mut *self.imp().pack.borrow_mut() {
+            Some(pack) => pack.replace(id, side, svg),
+            None => return,
+        };
+        match result {
+            Ok(report) => {
+                self.rebuild();
+                let which = if side == Side::Dark { "dark version " } else { "" };
+                let mut text = format!("{title} {which}updated");
+                text.push_str(accent_note(&report));
+                self.say_with_undo(&text);
+            }
+            // The editor is in front, so a dialog here would only be in the way.
+            Err(error) => self.say(&format!("{title} wasn’t updated: {error}")),
+        }
+    }
+
+    /// Makes one change to the pack, then selects `show` if given.
+    fn change(&self, run: impl FnOnce(&mut Pack) -> pictogram_core::Result<()>, done: &str, show: Option<IconId>) {
+        let result = match &mut *self.imp().pack.borrow_mut() {
+            Some(pack) => run(pack),
+            None => return,
+        };
+        match result {
+            Ok(()) => {
+                self.rebuild();
+                if let Some(id) = show {
+                    self.select(&id);
+                }
+                self.say_with_undo(done);
+            }
+            Err(error) => {
+                let (this, text) = (self.clone(), sentence(&error));
+                glib::spawn_future_local(async move { this.explain("Couldn’t Make Change", &text).await });
+            }
+        }
+    }
+
+    fn select(&self, id: &IconId) {
+        let imp = self.imp();
+        let Some(selection) = imp.selection.borrow().clone() else { return };
+        let at = (0..selection.n_items()).find(|i| selection.item(*i).and_downcast::<IconItem>().is_some_and(|item| item.entry().id == *id));
+        if let Some(at) = at {
+            imp.grid.scroll_to(at, gtk::ListScrollFlags::SELECT | gtk::ListScrollFlags::FOCUS, None);
+        }
+    }
+
+    fn choose_accent(&self) {
+        let Some(item) = self.selected().filter(|i| i.entry().can_follow_accent) else { return };
+        let (id, title, category) = (item.entry().id.clone(), item.entry().title.clone(), item.entry().category);
+        let subject = {
+            let pack = self.imp().pack.borrow();
+            let Some(pack) = &*pack else { return };
+            let is_app = category == Category::Apps;
+            let sources = pack.accent_source(&id, Side::Light).and_then(|light| {
+                Ok((light, if pack.can_be_dark(&id.dir) { pack.accent_source(&id, Side::Dark)? } else { None }))
+            });
+            sources.map(|(light, dark)| {
+                light.map(|light| Subject {
+                    name: id.name().to_owned(),
+                    title: title.clone(),
+                    is_app,
+                    can_be_off: is_app,
+                    // Folders are the same in both themes.
+                    dark: if is_app { dark } else { Some(light.clone()) },
+                    light,
+                    accents: pack.layout().accents.clone(),
+                    rule: pack.accent_rule(&id).unwrap_or(AccentRule::Off),
+                })
+            })
+        };
+        let this = self.clone();
+        match subject {
+            Ok(Some(subject)) => recolor_dialog::show(self, subject, move |rule| {
+                this.change(|pack| pack.set_accent_rule(&id, rule), &format!("Accent of {title} changed"), None);
+            }),
+            Ok(None) => self.say("Only SVG icons can follow the accent"),
+            Err(error) => {
+                let text = sentence(&error);
+                glib::spawn_future_local(async move { this.explain("Couldn’t Read Icon", &text).await });
+            }
+        }
+    }
+
+    fn ask_for_name(&self) {
+        let Some(item) = self.selected().filter(|i| i.entry().in_pack()) else { return };
+        let (id, title) = (item.entry().id.clone(), item.entry().title.clone());
+        let dialog = adw::AlertDialog::new(Some("Add Name"), Some(&format!("Apps that ask for this name will show the {title} icon")));
+        dialog.add_responses(&[("cancel", "Cancel"), ("add", "Add")]);
+        dialog.set_response_appearance("add", adw::ResponseAppearance::Suggested);
+        dialog.set_response_enabled("add", false);
+        dialog.set_default_response(Some("add"));
+        dialog.set_close_response("cancel");
+
+        let entry = adw::EntryRow::builder().title("Icon name").activates_default(true).build();
+        let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+        list.append(&entry);
+        let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).build();
+        content.append(&list);
+
+        // Apps the pack doesn't cover are the likeliest reason to be here.
+        let missing: Vec<_> = if item.entry().category == Category::Apps {
+            self.items().filter(|i| !i.entry().in_pack()).map(|i| (i.entry().title.clone(), i.entry().id.name().to_owned())).collect()
+        } else {
+            Vec::new()
+        };
+        if !missing.is_empty() {
+            let apps = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+            for (app, name) in missing {
+                let row = adw::ActionRow::builder()
+                    .title(glib::markup_escape_text(&app))
+                    .subtitle(glib::markup_escape_text(&name))
+                    .activatable(true)
+                    .build();
+                let entry = entry.clone();
+                row.connect_activated(move |_| {
+                    entry.set_text(&name);
+                    entry.grab_focus();
+                });
+                apps.append(&row);
+            }
+            let group = adw::PreferencesGroup::builder().title("Apps Without Icons").build();
+            group.add(&apps);
+            let scroller = gtk::ScrolledWindow::builder()
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .propagate_natural_height(true)
+                .max_content_height(240)
+                .child(&group)
+                .build();
+            content.append(&scroller);
+        }
+        dialog.set_extra_child(Some(&content));
+        let answers = dialog.downgrade();
+        entry.connect_changed(move |entry| {
+            if let Some(dialog) = answers.upgrade() {
+                dialog.set_response_enabled("add", !entry.text().trim().is_empty());
+            }
+        });
+
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            if dialog.choose_future(Some(&this)).await == "add" {
+                let text = entry.text();
+                // People paste file names too.
+                let name = text.trim().trim_end_matches(".svg").to_owned();
+                this.change(|pack| pack.add_name(&id, &name).map(drop), &format!("{name} shows {title} now"), None);
+            }
+        });
+    }
+
+    fn step(&self, run: fn(&mut Pack) -> pictogram_core::Result<Option<String>>, verb: &str) {
+        let result = self.imp().pack.borrow_mut().as_mut().map(run);
+        match result {
+            Some(Ok(Some(label))) => {
+                self.rebuild();
+                self.say(&format!("{verb} “{label}”"));
+            }
+            Some(Err(error)) => {
+                let (this, text) = (self.clone(), sentence(&error));
+                glib::spawn_future_local(async move { this.explain("Couldn’t Make Change", &text).await });
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether everything is on disk now.
+    fn save(&self) -> bool {
+        let result = match &mut *self.imp().pack.borrow_mut() {
+            Some(pack) => pack.save(),
+            None => return true,
+        };
+        // Files changed under names that were drawn before.
+        Renderer::shared().clear();
+        self.rebuild();
+        match result {
+            Ok(report) => {
+                match report.written.len() + report.removed.len() {
+                    0 => {}
+                    1 => self.say("1 file saved"),
+                    n => self.say(&format!("{n} files saved")),
+                }
+                true
+            }
+            Err(error) => {
+                let (this, text) = (self.clone(), sentence(&error));
+                glib::spawn_future_local(async move { this.explain("Couldn’t Save Changes", &text).await });
+                false
+            }
+        }
+    }
+
+    /// Offers to save unsaved changes. `false` means to stay.
+    async fn settle_changes(&self) -> bool {
+        if !self.imp().pack.borrow().as_ref().is_some_and(Pack::is_changed) {
+            return true;
+        }
+        let dialog = adw::AlertDialog::new(Some("Save Changes?"), Some("Unsaved changes to the pack will be permanently lost"));
+        dialog.add_responses(&[("cancel", "Cancel"), ("discard", "Discard"), ("save", "Save")]);
+        dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
+        dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("save"));
+        dialog.set_close_response("cancel");
+        match dialog.choose_future(Some(self)).await.as_str() {
+            "save" => self.save(),
+            "discard" => true,
+            _ => false,
+        }
+    }
+
+    fn update_actions(&self) {
+        let imp = self.imp();
+        let pack = imp.pack.borrow();
+        let set = |name: &str, on: bool| {
+            if let Some(action) = self.lookup_action(name).and_downcast::<gio::SimpleAction>() {
+                action.set_enabled(on);
+            }
+        };
+        let (undo, redo) = (pack.as_ref().and_then(|p| p.undo_label()), pack.as_ref().and_then(|p| p.redo_label()));
+        set("undo", undo.is_some());
+        set("redo", redo.is_some());
+        imp.undo_button.set_tooltip_text(Some(&undo.map_or("Undo".to_owned(), |l| format!("Undo “{l}”"))));
+        imp.redo_button.set_tooltip_text(Some(&redo.map_or("Redo".to_owned(), |l| format!("Redo “{l}”"))));
+        set("save", pack.as_ref().is_some_and(Pack::is_changed));
+        for name in ["reload", "close-pack", "search"] {
+            set(name, pack.is_some());
+        }
+        let selected = self.selected();
+        set("replace", pack.is_some() && selected.is_some());
+        set("accent", selected.as_ref().is_some_and(|i| i.entry().can_follow_accent));
+        let in_pack = selected.is_some_and(|i| i.entry().in_pack());
+        set("edit", pack.is_some() && in_pack);
+        set("add-name", pack.is_some() && in_pack);
+    }
+
+    // ---- Telling
+
+    fn say(&self, text: &str) {
+        self.toast(adw::Toast::new(&glib::markup_escape_text(text)));
+    }
+
+    fn say_with_undo(&self, text: &str) {
+        let toast = adw::Toast::new(&glib::markup_escape_text(text));
+        toast.set_button_label(Some("_Undo"));
+        toast.set_action_name(Some("win.undo"));
+        self.toast(toast);
+    }
+
+    /// Only the newest message stays, so an old Undo button never undoes
+    /// something else.
+    fn toast(&self, toast: adw::Toast) {
+        if let Some(old) = self.imp().toast.replace(Some(toast.clone())) {
+            old.dismiss();
+        }
+        self.imp().toasts.add_toast(toast);
+    }
+
+    async fn explain(&self, heading: &str, body: &str) {
+        let dialog = adw::AlertDialog::new(Some(heading), Some(body));
+        dialog.add_response("close", "Close");
+        dialog.choose_future(Some(self)).await;
+    }
+}
+
+/// What to add when an icon's accent versions need a look.
+fn accent_note(report: &ReplaceReport) -> &'static str {
+    if report.accent_unmatched {
+        ". None of its colors follow the accent"
+    } else if !report.outdated_accents.is_empty() {
+        ". Some accent versions still show the old icon"
+    } else {
+        ""
+    }
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
+}
+
+fn short_path(path: &Path) -> String {
+    match path.strip_prefix(glib::home_dir()) {
+        Ok(rest) => format!("~/{}", rest.display()),
+        Err(_) => path.display().to_string(),
+    }
+}
+
+/// Error messages start in lower case; dialogs don't.
+fn sentence(error: &pictogram_core::Error) -> String {
+    let text = error.to_string();
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |c| c.to_uppercase().collect::<String>() + chars.as_str())
+}
+
+fn with_commas(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}

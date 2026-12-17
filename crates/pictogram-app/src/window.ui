@@ -1,0 +1,318 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.14"/>
+  <requires lib="libadwaita" version="1.5"/>
+  <menu id="main_menu">
+    <section>
+      <item><attribute name="label">_Open Folder…</attribute><attribute name="action">win.open</attribute></item>
+      <item><attribute name="label">_Reload Pack</attribute><attribute name="action">win.reload</attribute></item>
+      <item><attribute name="label">_Close Pack</attribute><attribute name="action">win.close-pack</attribute></item>
+    </section>
+    <section>
+      <item><attribute name="label">_Keyboard Shortcuts</attribute><attribute name="action">win.show-help-overlay</attribute></item>
+      <item><attribute name="label">_About Pictogram</attribute><attribute name="action">app.about</attribute></item>
+    </section>
+  </menu>
+  <template class="PictogramWindow" parent="AdwApplicationWindow">
+    <property name="title">Pictogram</property>
+    <property name="default-width">1280</property>
+    <property name="default-height">800</property>
+    <property name="width-request">360</property>
+    <property name="height-request">360</property>
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 960sp</condition>
+        <setter object="details_split" property="collapsed">True</setter>
+      </object>
+    </child>
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 660sp</condition>
+        <setter object="details_split" property="collapsed">True</setter>
+        <setter object="sidebar_split" property="collapsed">True</setter>
+        <setter object="search_bar" property="orientation">vertical</setter>
+        <setter object="side_buttons" property="homogeneous">True</setter>
+        <setter object="redo_button" property="visible">False</setter>
+        <setter object="undo_button" property="visible">False</setter>
+      </object>
+    </child>
+    <property name="content">
+      <object class="AdwToastOverlay" id="toasts">
+        <child>
+          <object class="GtkStack" id="pages">
+            <property name="transition-type">crossfade</property>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">start</property>
+                <property name="child">
+                  <object class="AdwToolbarView">
+                    <child type="top">
+                      <object class="AdwHeaderBar">
+                        <property name="show-title">False</property>
+                        <child type="end">
+                          <object class="GtkMenuButton">
+                            <property name="icon-name">open-menu-symbolic</property>
+                            <property name="menu-model">main_menu</property>
+                            <property name="primary">True</property>
+                            <property name="tooltip-text">Main Menu</property>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <property name="content">
+                      <object class="GtkScrolledWindow">
+                        <property name="hscrollbar-policy">never</property>
+                        <child>
+                          <object class="AdwClamp">
+                            <property name="maximum-size">520</property>
+                            <property name="margin-start">18</property>
+                            <property name="margin-end">18</property>
+                            <property name="margin-bottom">30</property>
+                            <child>
+                              <object class="GtkBox">
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">24</property>
+                                <property name="valign">center</property>
+                                <child>
+                                  <object class="GtkBox">
+                                    <property name="orientation">vertical</property>
+                                    <property name="spacing">12</property>
+                                    <child>
+                                      <object class="GtkImage" id="logo">
+                                        <property name="pixel-size">128</property>
+                                        <property name="accessible-role">presentation</property>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkLabel">
+                                        <property name="label">Pictogram</property>
+                                        <style><class name="title-1"/></style>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkLabel">
+                                        <property name="label">Edit an icon pack</property>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="AdwPreferencesGroup" id="recent_group">
+                                    <property name="title">Recent</property>
+                                    <property name="visible">False</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="AdwPreferencesGroup">
+                                    <property name="title">Open a Pack</property>
+                                    <child>
+                                      <object class="AdwActionRow">
+                                        <property name="title">Open Folder…</property>
+                                        <property name="subtitle">A pack’s source repo or a theme folder</property>
+                                        <property name="activatable">True</property>
+                                        <property name="action-name">win.open</property>
+                                        <child type="prefix"><object class="GtkImage"><property name="icon-name">document-open-symbolic</property></object></child>
+                                        <child type="suffix"><object class="GtkImage"><property name="icon-name">go-next-symbolic</property></object></child>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">loading</property>
+                <property name="child">
+                  <object class="AdwToolbarView">
+                    <child type="top"><object class="AdwHeaderBar"><property name="show-title">False</property></object></child>
+                    <property name="content">
+                      <object class="GtkSpinner">
+                        <property name="spinning">True</property>
+                        <property name="halign">center</property>
+                        <property name="valign">center</property>
+                        <property name="width-request">48</property>
+                        <property name="height-request">48</property>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">pack</property>
+                <property name="child">
+                  <object class="AdwNavigationSplitView" id="sidebar_split">
+                    <property name="min-sidebar-width">220</property>
+                    <property name="max-sidebar-width">250</property>
+                    <property name="sidebar-width-fraction">0.19</property>
+                    <property name="sidebar">
+                      <object class="AdwNavigationPage" id="sidebar_page">
+                        <property name="title">Pack</property>
+                        <property name="child">
+                          <object class="AdwToolbarView">
+                            <child type="top">
+                              <object class="AdwHeaderBar">
+                                <child type="start">
+                                  <object class="GtkButton">
+                                    <property name="icon-name">document-open-symbolic</property>
+                                    <property name="tooltip-text">Open Folder</property>
+                                    <property name="action-name">win.open</property>
+                                  </object>
+                                </child>
+                                <child type="end">
+                                  <object class="GtkMenuButton">
+                                    <property name="icon-name">open-menu-symbolic</property>
+                                    <property name="menu-model">main_menu</property>
+                                    <property name="primary">True</property>
+                                    <property name="tooltip-text">Main Menu</property>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                            <property name="content">
+                              <object class="GtkScrolledWindow">
+                                <property name="hscrollbar-policy">never</property>
+                                <child>
+                                  <object class="GtkListBox" id="sections">
+                                    <property name="selection-mode">browse</property>
+                                    <style><class name="navigation-sidebar"/></style>
+                                  </object>
+                                </child>
+                              </object>
+                            </property>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                    <property name="content">
+                      <object class="AdwNavigationPage" id="content_page">
+                        <property name="title">Icons</property>
+                        <property name="child">
+                          <object class="AdwToolbarView">
+                            <child type="top">
+                              <object class="AdwHeaderBar">
+                                <property name="title-widget">
+                                  <object class="AdwWindowTitle" id="heading"/>
+                                </property>
+                                <child type="start">
+                                  <object class="GtkButton" id="undo_button">
+                                    <property name="icon-name">edit-undo-symbolic</property>
+                                    <property name="tooltip-text">Undo</property>
+                                    <property name="action-name">win.undo</property>
+                                  </object>
+                                </child>
+                                <child type="start">
+                                  <object class="GtkButton" id="redo_button">
+                                    <property name="icon-name">edit-redo-symbolic</property>
+                                    <property name="tooltip-text">Redo</property>
+                                    <property name="action-name">win.redo</property>
+                                  </object>
+                                </child>
+                                <child type="end">
+                                  <object class="GtkToggleButton" id="details_button">
+                                    <property name="icon-name">sidebar-show-right-symbolic</property>
+                                    <property name="tooltip-text">Icon Details</property>
+                                    <property name="active" bind-source="details_split" bind-property="show-sidebar" bind-flags="sync-create|bidirectional"/>
+                                  </object>
+                                </child>
+                                <child type="end">
+                                  <object class="GtkButton">
+                                    <property name="label">Save</property>
+                                    <property name="tooltip-text">Save Changes to the Pack</property>
+                                    <property name="action-name">win.save</property>
+                                    <style><class name="suggested-action"/></style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                            <property name="content">
+                              <object class="AdwOverlaySplitView" id="details_split">
+                                <property name="sidebar-position">end</property>
+                                <property name="min-sidebar-width">300</property>
+                                <property name="max-sidebar-width">320</property>
+                                <property name="sidebar-width-fraction">0.31</property>
+                                <property name="sidebar">
+                                  <object class="PictogramDetails" id="details"/>
+                                </property>
+                                <property name="content">
+                                  <object class="GtkBox">
+                                    <property name="orientation">vertical</property>
+                                    <child>
+                                      <object class="GtkBox" id="search_bar">
+                                        <property name="spacing">12</property>
+                                        <property name="margin-top">12</property>
+                                        <property name="margin-bottom">6</property>
+                                        <property name="margin-start">18</property>
+                                        <property name="margin-end">18</property>
+                                        <child>
+                                          <object class="GtkSearchEntry" id="search">
+                                            <property name="hexpand">True</property>
+                                            <property name="placeholder-text">Search apps and icon names</property>
+                                            <property name="search-delay">80</property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkBox" id="side_buttons">
+                                            <child><object class="GtkToggleButton" id="show_both"><property name="label">Both</property><property name="active">True</property></object></child>
+                                            <child><object class="GtkToggleButton" id="show_light"><property name="label">Light</property><property name="group">show_both</property></object></child>
+                                            <child><object class="GtkToggleButton" id="show_dark"><property name="label">Dark</property><property name="group">show_both</property></object></child>
+                                            <style><class name="linked"/></style>
+                                          </object>
+                                        </child>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkStack" id="grid_pages">
+                                        <property name="vexpand">True</property>
+                                        <child>
+                                          <object class="GtkStackPage">
+                                            <property name="name">grid</property>
+                                            <property name="child">
+                                              <object class="GtkScrolledWindow" id="scroller">
+                                                <property name="hscrollbar-policy">never</property>
+                                                <child>
+                                                  <object class="GtkGridView" id="grid">
+                                                    <property name="min-columns">1</property>
+                                                    <property name="max-columns">14</property>
+                                                    <style><class name="icon-grid"/></style>
+                                                  </object>
+                                                </child>
+                                              </object>
+                                            </property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkStackPage">
+                                            <property name="name">empty</property>
+                                            <property name="child"><object class="AdwStatusPage" id="empty"/></property>
+                                          </object>
+                                        </child>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </property>
+                              </object>
+                            </property>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

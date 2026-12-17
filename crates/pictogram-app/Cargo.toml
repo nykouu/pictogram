@@ -1,0 +1,18 @@
+[package]
+name = "pictogram-app"
+description = "Editor for Linux icon packs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "pictogram-gtk"
+path = "src/main.rs"
+
+[dependencies]
+pictogram-core = { path = "../pictogram-core" }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
+librsvg = { version = "2.63", default-features = false }
+cairo-rs = { version = "0.22", features = ["png"] }
+async-channel = "2"

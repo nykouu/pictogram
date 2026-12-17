@@ -1,0 +1,16 @@
+[package]
+name = "pictogram-core"
+description = "Reads, edits, saves and exports Linux icon packs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+png = "0.18"
+roxmltree = "0.20"
+thiserror = "2"
+toml_edit = "0.25.21"
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,274 @@
+//! Turns a pack into the entries that the grid shows.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use adw::subclass::prelude::*;
+use gtk::{gio, glib, prelude::*};
+use pictogram_core::{Drawing, IconId, Pack, Source};
+use std::cell::RefCell;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Category {
+    Apps,
+    Folders,
+    FileTypes,
+    Devices,
+    Other,
+    Symbolic,
+}
+
+impl Category {
+    pub const ALL: [Self; 6] = [Self::Apps, Self::Folders, Self::FileTypes, Self::Devices, Self::Other, Self::Symbolic];
+
+    fn of(dir: &str, context: &str) -> Self {
+        if dir.contains("symbolic") {
+            return Self::Symbolic;
+        }
+        // The context is optional, so the folder's own name is the fallback.
+        let has = |word: &str| dir.split('/').any(|part| part == word);
+        match context {
+            "Applications" => Self::Apps,
+            "Places" | "FileSystems" => Self::Folders,
+            "MimeTypes" => Self::FileTypes,
+            "Devices" => Self::Devices,
+            "" if has("apps") => Self::Apps,
+            "" if has("places") => Self::Folders,
+            "" if has("mimetypes") => Self::FileTypes,
+            "" if has("devices") => Self::Devices,
+            _ => Self::Other,
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Apps => "Apps",
+            Self::Folders => "Folders",
+            Self::FileTypes => "File Types",
+            Self::Devices => "Devices",
+            Self::Other => "Other",
+            Self::Symbolic => "Symbolic",
+        }
+    }
+
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Apps => "view-grid-symbolic",
+            Self::Folders => "folder-symbolic",
+            Self::FileTypes => "text-x-generic-symbolic",
+            Self::Devices => "drive-harddisk-symbolic",
+            Self::Other => "view-more-symbolic",
+            Self::Symbolic => "emblem-system-symbolic",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DarkSide {
+    /// The dark theme has a picture of its own.
+    Own(Source),
+    /// It could have one but doesn't.
+    Missing,
+    /// This kind of icon looks the same in both themes.
+    Shared,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entry {
+    /// For an app the pack doesn't cover, where its icon would go.
+    pub id: IconId,
+    pub title: String,
+    pub category: Category,
+    pub aliases: Vec<IconId>,
+    /// `None` for an app that the pack doesn't cover.
+    pub light: Option<Source>,
+    pub dark: DarkSide,
+    pub installed: bool,
+    pub unsaved: bool,
+    /// The pack can hold a version for each accent.
+    pub can_follow_accent: bool,
+    pub follows_accent: bool,
+    /// Other folders that hold the same icon at another size.
+    pub other_sizes: Vec<IconId>,
+    search: String,
+}
+
+impl Entry {
+    pub fn in_pack(&self) -> bool {
+        self.light.is_some()
+    }
+
+    pub fn names(&self) -> usize {
+        self.aliases.len() + 1
+    }
+
+    pub fn matches(&self, query: &str) -> bool {
+        query.split_whitespace().all(|word| self.search.contains(word))
+    }
+}
+
+/// Installed apps by icon name.
+pub type InstalledApps = BTreeMap<String, String>;
+
+pub fn installed_apps() -> InstalledApps {
+    let mut apps = BTreeMap::new();
+    for app in gio::AppInfo::all().into_iter().filter(|a| a.should_show()) {
+        let Some(icon) = app.icon().and_downcast::<gio::ThemedIcon>() else { continue };
+        let Some(name) = icon.names().first().map(|n| n.to_string()) else { continue };
+        // Some desktop files give a file name instead of an icon name.
+        let name = name.trim_end_matches(".svg").trim_end_matches(".png").to_owned();
+        if !name.is_empty() && !name.contains('/') {
+            apps.entry(name).or_insert_with(|| app.name().to_string());
+        }
+    }
+    apps
+}
+
+pub fn build(pack: &Pack, apps: &InstalledApps) -> Vec<Entry> {
+    let (light, dark) = (pack.light_view(), pack.dark_view());
+    let unsaved = pack.unsaved();
+    let is_unsaved = |view: &pictogram_core::View, id: &IconId| view.path(id).is_some_and(|p| unsaved.contains(p));
+    let mut groups: HashMap<(Category, String), Vec<(u32, Drawing)>> = HashMap::new();
+    let dirs: HashMap<String, _> =
+        pack.index().directories().into_iter().map(|d| (d.to_owned(), pack.index().dir_info(d))).collect();
+    let mut covered: HashSet<String> = HashSet::new();
+    for drawing in pack.drawings() {
+        let info = &dirs[&drawing.id.dir];
+        let category = Category::of(&drawing.id.dir, &info.context);
+        if category == Category::Apps {
+            covered.extend(std::iter::once(&drawing.id).chain(&drawing.aliases).map(|id| id.name().to_owned()));
+        }
+        // Packs with a folder per size repeat every icon. Scalable wins, then the largest.
+        let rank = info.size * info.scale.max(1) + if info.scalable { 10_000 } else { 0 };
+        groups.entry((category, drawing.id.name().to_owned())).or_default().push((rank, drawing));
+    }
+
+    let mut entries: Vec<Entry> = groups
+        .into_iter()
+        .map(|((category, name), mut sizes)| {
+            sizes.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.id.cmp(&b.1.id)));
+            let mut sizes = sizes.into_iter().map(|(_, d)| d);
+            let drawing = sizes.next().expect("a group has at least one");
+            let all = || std::iter::once(&drawing.id).chain(&drawing.aliases);
+            let app = if category == Category::Apps { all().find_map(|id| apps.get(id.name())) } else { None };
+            let title = app.cloned().unwrap_or_else(|| name.clone());
+            let mut search = title.to_lowercase();
+            for id in all() {
+                search.push(' ');
+                search.push_str(&id.name().to_lowercase());
+            }
+            Entry {
+                light: pack.source(&drawing.id, &light),
+                dark: match pack.source(&drawing.id, &dark) {
+                    Some(source) => DarkSide::Own(source),
+                    None if pack.can_be_dark(&drawing.id.dir) => DarkSide::Missing,
+                    None => DarkSide::Shared,
+                },
+                unsaved: is_unsaved(&light, &drawing.id) || is_unsaved(&dark, &drawing.id),
+                can_follow_accent: pack.can_follow_accent(&drawing.id.dir),
+                follows_accent: pack.follows_accent(&drawing.id),
+                other_sizes: sizes.map(|d| d.id).collect(),
+                installed: app.is_some(),
+                id: drawing.id,
+                aliases: drawing.aliases,
+                title,
+                category,
+                search,
+            }
+        })
+        .collect();
+
+    // Where a new app icon would go: the best folder for apps.
+    let home = dirs
+        .iter()
+        .filter(|(dir, info)| Category::of(dir, &info.context) == Category::Apps)
+        .max_by_key(|(dir, info)| (info.scalable, info.size, std::cmp::Reverse(dir.as_str())))
+        .map(|(dir, _)| dir);
+    if let Some(home) = home {
+        entries.extend(apps.iter().filter(|(icon, _)| !covered.contains(*icon)).map(|(icon, title)| Entry {
+            id: IconId::new(home, format!("{icon}.svg")),
+            title: title.clone(),
+            category: Category::Apps,
+            aliases: Vec::new(),
+            light: None,
+            dark: if pack.can_be_dark(home) { DarkSide::Missing } else { DarkSide::Shared },
+            installed: true,
+            unsaved: false,
+            can_follow_accent: false,
+            follows_accent: false,
+            other_sizes: Vec::new(),
+            search: format!("{} {}", title.to_lowercase(), icon.to_lowercase()),
+        }));
+    }
+    entries.sort_by_cached_key(|e| (e.category, !e.installed, e.title.to_lowercase(), e.id.clone()));
+    entries
+}
+
+mod imp {
+    use super::*;
+    use std::sync::OnceLock;
+
+    #[derive(Default)]
+    pub struct IconItem {
+        pub entry: RefCell<Option<Entry>>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for IconItem {
+        const NAME: &'static str = "PictogramIconItem";
+        type Type = super::IconItem;
+    }
+
+    impl ObjectImpl for IconItem {
+        fn signals() -> &'static [glib::subclass::Signal] {
+            static SIGNALS: OnceLock<Vec<glib::subclass::Signal>> = OnceLock::new();
+            SIGNALS.get_or_init(|| vec![glib::subclass::Signal::builder("changed").build()])
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct IconItem(ObjectSubclass<imp::IconItem>);
+}
+
+impl IconItem {
+    pub fn new(entry: Entry) -> Self {
+        let item: Self = glib::Object::new();
+        item.imp().entry.replace(Some(entry));
+        item
+    }
+
+    pub fn entry(&self) -> std::cell::Ref<'_, Entry> {
+        std::cell::Ref::map(self.imp().entry.borrow(), |e| e.as_ref().expect("set when it was made"))
+    }
+
+    /// Tells the tiles only if something is different.
+    pub fn update(&self, entry: Entry) {
+        if *self.entry() != entry {
+            self.imp().entry.replace(Some(entry));
+            self.emit_by_name::<()>("changed", &[]);
+        }
+    }
+
+    pub fn connect_changed(&self, f: impl Fn(&Self) + 'static) -> glib::SignalHandlerId {
+        self.connect_local("changed", false, move |args| {
+            f(&args[0].get().expect("the sender is the item"));
+            None
+        })
+    }
+}
+
+/// The picture for one side of an entry, ready to draw.
+pub fn picture(entry: &Entry, dark: bool) -> Option<(Source, crate::render::Ink)> {
+    use crate::render::Ink;
+    let source = match (&entry.dark, dark) {
+        (DarkSide::Own(source), true) => source.clone(),
+        (DarkSide::Missing, true) => return None,
+        _ => entry.light.clone()?,
+    };
+    let ink = match (entry.category, dark) {
+        (Category::Symbolic, false) => Ink::Symbolic("#2e3436"),
+        (Category::Symbolic, true) => Ink::Symbolic("#ffffff"),
+        _ => Ink::AsDrawn,
+    };
+    Some((source, ink))
+}

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Pictogram
+Comment=Edit icon packs
+Exec=pictogram-gtk %f
+Icon=io.github.nykouu.Pictogram
+Terminal=false
+Categories=GNOME;GTK;Graphics;
+Keywords=icon;theme;svg;
+StartupNotify=true

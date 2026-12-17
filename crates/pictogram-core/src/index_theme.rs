@@ -1,0 +1,127 @@
+use crate::{Error, Result};
+
+/// What `index.theme` says about one icon folder.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DirInfo {
+    /// Such as `Applications` or `Places`; empty when the theme doesn't say.
+    pub context: String,
+    pub size: u32,
+    pub scale: u32,
+    pub scalable: bool,
+}
+
+/// `index.theme`, kept as text so that comments, order and spacing survive.
+#[derive(Clone, Debug)]
+pub struct IndexTheme {
+    text: String,
+}
+
+impl IndexTheme {
+    pub fn parse(text: impl Into<String>) -> Result<Self> {
+        let index = Self { text: text.into() };
+        if index.get("Directories").is_none() {
+            return Err(Error::BadIndex);
+        }
+        Ok(index)
+    }
+
+    /// A key of the `[Icon Theme]` section.
+    pub fn get(&self, key: &str) -> Option<&str> {
+        self.section("Icon Theme").find_map(|line| {
+            let (k, v) = line.split_once('=')?;
+            (k.trim() == key).then_some(v.trim())
+        })
+    }
+
+    fn section<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> {
+        self.text
+            .lines()
+            .skip_while(move |l| l.trim().strip_prefix('[').and_then(|l| l.strip_suffix(']')) != Some(name))
+            .skip(1)
+            .take_while(|l| !l.trim_start().starts_with('['))
+            .filter(|l| !l.trim_start().starts_with('#'))
+    }
+
+    pub fn dir_info(&self, dir: &str) -> DirInfo {
+        let mut info = DirInfo { scale: 1, ..Default::default() };
+        for (key, value) in self.section(dir).filter_map(|l| l.split_once('=')) {
+            let value = value.trim();
+            match key.trim() {
+                "Context" => info.context = value.to_owned(),
+                "Size" => info.size = value.parse().unwrap_or(0),
+                "Scale" => info.scale = value.parse().unwrap_or(1),
+                "Type" => info.scalable = value.eq_ignore_ascii_case("scalable"),
+                _ => {}
+            }
+        }
+        info
+    }
+
+    pub fn name(&self) -> &str {
+        self.get("Name").unwrap_or("")
+    }
+
+    /// Every icon folder the theme declares, including the scaled ones.
+    pub fn directories(&self) -> Vec<&str> {
+        ["Directories", "ScaledDirectories"]
+            .iter()
+            .filter_map(|k| self.get(k))
+            .flat_map(|v| v.split(','))
+            .map(|d| d.trim().trim_end_matches('/'))
+            .filter(|d| !d.is_empty())
+            .collect()
+    }
+
+    /// The same file with another theme name. Nothing else changes.
+    pub fn with_name(&self, name: &str) -> String {
+        let mut in_theme = false;
+        self.text
+            .split_inclusive('\n')
+            .map(|line| {
+                let t = line.trim();
+                if t.starts_with('[') {
+                    in_theme = t == "[Icon Theme]";
+                }
+                if in_theme && t.split_once('=').is_some_and(|(k, _)| k.trim() == "Name") {
+                    let end = if line.ends_with('\n') { "\n" } else { "" };
+                    format!("Name={name}{end}")
+                } else {
+                    line.to_owned()
+                }
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TEXT: &str = "# hi\n[Icon Theme]\nName=Old\nName[de]=Alt\nDirectories=a/b, c/d,\n\n[a/b]\nName=keep\nSize=16\n";
+
+    #[test]
+    fn reads_keys_and_directories() {
+        let i = IndexTheme::parse(TEXT).unwrap();
+        assert_eq!(i.name(), "Old");
+        assert_eq!(i.directories(), ["a/b", "c/d"]);
+        assert_eq!(i.get("Size"), None);
+    }
+
+    #[test]
+    fn reads_folder_sections() {
+        let text = format!("{TEXT}Context=Applications\nType=Scalable\n");
+        let info = IndexTheme::parse(text).unwrap().dir_info("a/b");
+        assert_eq!(info, DirInfo { context: "Applications".into(), size: 16, scale: 1, scalable: true });
+    }
+
+    #[test]
+    fn renaming_touches_one_line() {
+        let i = IndexTheme::parse(TEXT).unwrap();
+        assert_eq!(i.with_name("New"), TEXT.replace("Name=Old", "Name=New"));
+    }
+
+    #[test]
+    fn rejects_other_files() {
+        assert!(IndexTheme::parse("[Desktop Entry]\nName=x\n").is_err());
+    }
+}
