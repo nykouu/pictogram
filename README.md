@@ -16,9 +16,19 @@ own, for the light and the dark version together. The size, position and colors 
 be changed again later. Backgrounds come from `make/templates` and from a
 `pictogram/templates` folder of your own.
 
+**Cursors** shows a pack's cursors on light and dark, playing the moving ones, with
+the hotspot marked. Click the preview to move the hotspot. Replace a cursor with one
+SVG, or with several or a folder of them for a moving one, and change the size it is
+drawn for and the time of each frame. Saving writes the SVGs in Plasma's
+`cursors_scalable` layout and makes the Xcursor file again at the pack's sizes, so
+the cursors work on GNOME and KDE alike. Themes that only have Xcursor files, as most
+downloaded ones do, can be looked at and have their hotspots moved. **Missing Cursors**
+lists the usual cursors a pack doesn't have yet.
+
 **Export Pack** makes themes for GNOME and KDE: installed for you, as folders, or as
 an archive, in one color or in all of them. Folders can also follow Plasma's accent
-color by themselves.
+color by themselves. The cursors come along, and can also be exported as a cursor
+theme of their own.
 
 Choices that the icons can't show, such as which hues follow the accent, are kept
 in `pictogram.toml` in the pack's folder. Logos of built icons are in `pictogram/logos`.
@@ -60,7 +70,11 @@ scripts/install-local.sh
 | `build PACK ICON LOGO.svg --background NAME [--dark-background NAME]` | Builds an icon from a background and a logo |
 | `add-name PACK ICON NAME`, `remove-name PACK NAME` | Edits names |
 | `accent PACK ICON hue\|swap\|off [--hues 195-240] [--saturation 40]` | Chooses how an icon follows the accent and remakes its nine versions |
-| `export PACK FOLDER [--name] [--accent] [--apps] [--live] [--replace]` | Writes installable themes, or an archive if `FOLDER` ends in `.tar.gz` |
+| `cursors PACK [--missing]` | Lists the cursors and their names, or the usual ones the pack lacks |
+| `replace-cursor PACK CURSOR NEW.svg… [--delay MS] [--hotspot X,Y] [--nominal SIZE]` | Draws a cursor anew from one SVG, or several or a folder for a moving one |
+| `hotspot PACK CURSOR X,Y` | Moves the point that clicks |
+| `add-cursor-name PACK CURSOR NAME`, `remove-cursor-name PACK NAME` | Edits cursor names |
+| `export PACK FOLDER [--name] [--accent] [--apps] [--live] [--replace] [--cursor-theme]` | Writes installable themes, or an archive if `FOLDER` ends in `.tar.gz` |
 
 `PACK` is a source repo laid out like Adwair's or a finished theme. Editing
 commands save straight away, so keep the pack in Git.
@@ -69,7 +83,7 @@ commands save straight away, so keep the pack in Git.
 
 ```sh
 cargo test
-ADWAIR_DIR=~/Projects/Adwair cargo test --release --test adwair
+ADWAIR_DIR=~/Projects/Adwair cargo test --release --test adwair --test cursors
 scripts/compare-with-installer.sh ~/Projects/Adwair
 ```
 

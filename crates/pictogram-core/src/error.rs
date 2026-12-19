@@ -42,6 +42,16 @@ pub enum Error {
     UnsafePath(PathBuf),
     #[error("{} is where the pack itself is, so nothing was written there", .0.display())]
     OverItself(PathBuf),
+    #[error("the pack has no cursor called {0}")]
+    NoSuchCursor(String),
+    #[error("there is a cursor called {0} already")]
+    CursorExists(String),
+    #[error("“{0}” can't be used as a cursor name")]
+    BadCursorName(String),
+    #[error("{0} is the cursor's own name, not an extra one")]
+    NotACursorAlias(String),
+    #[error("not a usable cursor: {0}")]
+    BadCursor(String),
     #[error("the archive can't be opened: {0}")]
     BadArchive(String),
     #[error("the archive is too large to be an icon pack")]

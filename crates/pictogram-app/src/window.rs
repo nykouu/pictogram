@@ -12,6 +12,8 @@ use pictogram_core::{AccentRule, IconId, Pack, ReplaceReport, Side};
 use crate::{
     build_dialog,
     catalog::{self, Category, DarkSide, Entry, IconItem, InstalledApps},
+    cursor_details::CursorDetails,
+    cursors::{self, CursorEntry, CursorItem, CursorTile},
     details::Details,
     editing::{self, Editing},
     export_dialog,
@@ -25,8 +27,10 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Section {
     Category(Category),
+    Cursors,
     NoDark,
     NotCovered,
+    MissingCursors,
     Unsaved,
 }
 
@@ -36,6 +40,8 @@ impl Section {
             Self::Category(c) => c.title(),
             Self::NoDark => "No Dark Version",
             Self::NotCovered => "Missing Icons",
+            Self::Cursors => "Cursors",
+            Self::MissingCursors => "Missing Cursors",
             Self::Unsaved => "Unsaved Changes",
         }
     }
@@ -45,6 +51,8 @@ impl Section {
             Self::Category(c) => c.icon(),
             Self::NoDark => "weather-clear-night-symbolic",
             Self::NotCovered => "dialog-question-symbolic",
+            Self::Cursors => "input-mouse-symbolic",
+            Self::MissingCursors => "input-mouse-symbolic",
             Self::Unsaved => "document-edit-symbolic",
         }
     }
@@ -55,6 +63,21 @@ impl Section {
             Self::NoDark => entry.dark == DarkSide::Missing && entry.in_pack(),
             Self::NotCovered => !entry.in_pack(),
             Self::Unsaved => entry.unsaved,
+            Self::Cursors | Self::MissingCursors => false,
+        }
+    }
+
+    fn is_cursors(self) -> bool {
+        matches!(self, Self::Cursors | Self::MissingCursors)
+    }
+
+    /// `has_cursors` is whether the pack has any: without, the usual ones
+    /// are shown under Cursors, ready to be added, and not as to-dos.
+    fn holds_cursor(self, entry: &CursorEntry, has_cursors: bool) -> bool {
+        match self {
+            Self::Cursors => entry.in_pack || !has_cursors,
+            Self::MissingCursors => !entry.in_pack && has_cursors,
+            _ => false,
         }
     }
 }
@@ -98,6 +121,12 @@ mod imp {
         #[template_child]
         pub details: TemplateChild<Details>,
         #[template_child]
+        pub side_pages: TemplateChild<gtk::Stack>,
+        #[template_child]
+        pub cursor_details: TemplateChild<CursorDetails>,
+        #[template_child]
+        pub cursor_grid: TemplateChild<gtk::GridView>,
+        #[template_child]
         pub search: TemplateChild<gtk::SearchEntry>,
         #[template_child]
         pub show_both: TemplateChild<gtk::ToggleButton>,
@@ -128,6 +157,11 @@ mod imp {
         pub toast: RefCell<Option<adw::Toast>>,
         pub close_anyway: Cell<bool>,
         pub editing: Editing,
+        pub cursor_store: RefCell<Option<gio::ListStore>>,
+        pub cursor_filter: RefCell<Option<gtk::CustomFilter>>,
+        pub cursor_selection: RefCell<Option<gtk::SingleSelection>>,
+        pub cursor_tiles: RefCell<Vec<glib::WeakRef<CursorTile>>>,
+        pub has_cursors: Rc<Cell<bool>>,
     }
 
     #[glib::object_subclass]
@@ -138,6 +172,7 @@ mod imp {
 
         fn class_init(klass: &mut Self::Class) {
             Details::ensure_type();
+            CursorDetails::ensure_type();
             klass.bind_template();
         }
 
@@ -152,6 +187,7 @@ mod imp {
             let obj = self.obj();
             obj.set_up_actions();
             obj.set_up_grid();
+            obj.set_up_cursor_grid();
             obj.set_up_rest();
             obj.update_recent();
             obj.update_actions();
@@ -213,9 +249,9 @@ impl Window {
             entry("search", |w| {
                 w.imp().search.grab_focus();
             }),
-            entry("replace", |w| w.choose_picture(Side::Light)),
-            entry("edit", |w| w.edit(Side::Light)),
-            entry("add-name", |w| w.ask_for_name()),
+            entry("replace", |w| if w.in_cursors() { w.choose_cursor_pictures() } else { w.choose_picture(Side::Light) }),
+            entry("edit", |w| if w.in_cursors() { w.edit_cursor() } else { w.edit(Side::Light) }),
+            entry("add-name", |w| if w.in_cursors() { w.ask_for_cursor_name() } else { w.ask_for_name() }),
             entry("accent", |w| w.choose_accent()),
             entry("export", |w| w.export()),
             entry("new-icon", |w| w.build(None)),
@@ -244,6 +280,23 @@ impl Window {
                 let name = id.name().to_owned();
                 w.change(|pack| pack.remove_name(&id), &format!("{name} removed"), None);
             }),
+            gio::ActionEntry::builder("copy-cursor-name")
+                .parameter_type(Some(glib::VariantTy::STRING))
+                .activate(|w: &Self, _, name| {
+                    if let Some(name) = name.and_then(|v| v.str()) {
+                        w.clipboard().set_text(name);
+                        w.say("Name copied");
+                    }
+                })
+                .build(),
+            gio::ActionEntry::builder("remove-cursor-name")
+                .parameter_type(Some(glib::VariantTy::STRING))
+                .activate(|w: &Self, _, name| {
+                    if let Some(name) = name.and_then(|v| v.str()).map(str::to_owned) {
+                        w.change(|pack| pack.remove_cursor_name(&name), &format!("{name} removed"), None);
+                    }
+                })
+                .build(),
             gio::ActionEntry::builder("svg-editor")
                 .parameter_type(Some(glib::VariantTy::STRING))
                 .state(editing::choice().to_variant())
@@ -323,6 +376,63 @@ impl Window {
         imp.selection.replace(Some(selection));
     }
 
+    fn set_up_cursor_grid(&self) {
+        let imp = self.imp();
+        let store = gio::ListStore::new::<CursorItem>();
+        let (section, query, has_cursors) = (imp.section.clone(), imp.query.clone(), imp.has_cursors.clone());
+        let filter = gtk::CustomFilter::new(move |object| {
+            let entry = object.downcast_ref::<CursorItem>().expect("the store holds cursors").entry();
+            section.get().is_some_and(|s| s.holds_cursor(&entry, has_cursors.get())) && entry.matches(&query.borrow())
+        });
+        let filtered = gtk::FilterListModel::new(Some(store.clone()), Some(filter.clone()));
+        let selection = gtk::SingleSelection::builder().model(&filtered).autoselect(false).can_unselect(true).build();
+        let factory = gtk::SignalListItemFactory::new();
+        let this = self.downgrade();
+        factory.connect_setup(move |_, object| {
+            let Some(this) = this.upgrade() else { return };
+            let tile = CursorTile::default();
+            this.imp().cursor_tiles.borrow_mut().push(tile.downgrade());
+            object.downcast_ref::<gtk::ListItem>().expect("a grid cell").set_child(Some(&tile));
+        });
+        let this = self.downgrade();
+        factory.connect_bind(move |_, object| {
+            let Some(this) = this.upgrade() else { return };
+            let cell = object.downcast_ref::<gtk::ListItem>().expect("a grid cell");
+            let (Some(tile), Some(item)) = (cell.child().and_downcast::<CursorTile>(), cell.item().and_downcast::<CursorItem>()) else { return };
+            cell.set_accessible_label(&item.entry().title);
+            tile.bind(&item, this.imp().sides.get());
+        });
+        factory.connect_unbind(|_, object| {
+            if let Some(tile) = object.downcast_ref::<gtk::ListItem>().and_then(|c| c.child()).and_downcast::<CursorTile>() {
+                tile.unbind();
+            }
+        });
+        imp.cursor_grid.set_factory(Some(&factory));
+        imp.cursor_grid.set_model(Some(&selection));
+        let this = self.downgrade();
+        selection.connect_selected_item_notify(move |selection| {
+            if let Some(this) = this.upgrade() {
+                this.imp().cursor_details.show(selection.selected_item().and_downcast::<CursorItem>().as_ref());
+                this.update_actions();
+            }
+        });
+        let this = self.downgrade();
+        imp.cursor_grid.connect_activate(move |_, _| {
+            if let Some(this) = this.upgrade() {
+                this.imp().details_split.set_show_sidebar(true);
+            }
+        });
+        let this = self.downgrade();
+        filtered.connect_items_changed(move |_, _, _, _| {
+            if let Some(this) = this.upgrade() {
+                this.update_heading();
+            }
+        });
+        imp.cursor_store.replace(Some(store));
+        imp.cursor_filter.replace(Some(filter));
+        imp.cursor_selection.replace(Some(selection));
+    }
+
     fn set_up_rest(&self) {
         let imp = self.imp();
         let logo = glib::Bytes::from_static(include_bytes!("../data/io.github.nykouu.Pictogram.svg"));
@@ -344,7 +454,11 @@ impl Window {
             let (Some(this), Some(row)) = (this.upgrade(), row) else { return };
             let section = this.imp().section_rows.borrow().iter().find(|s| s.row == *row).map(|s| s.section);
             this.imp().section.set(section);
+            let cursors = section.is_some_and(Section::is_cursors);
+            this.imp().side_pages.set_visible_child_name(if cursors { "cursor" } else { "icon" });
+            this.imp().search.set_placeholder_text(Some(if cursors { "Search cursor names" } else { "Search apps and icon names" }));
             this.refilter();
+            this.update_actions();
         });
         let this = self.downgrade();
         imp.sections.connect_row_activated(move |_, _| {
@@ -358,6 +472,7 @@ impl Window {
             button.connect_toggled(move |button| {
                 let Some(this) = this.upgrade().filter(|_| button.is_active()) else { return };
                 this.imp().sides.set(sides);
+                this.imp().cursor_tiles.borrow_mut().retain(|t| t.upgrade().inspect(|tile| tile.set_sides(sides)).is_some());
                 this.imp().tiles.borrow_mut().retain(|t| match t.upgrade() {
                     Some(tile) => {
                         tile.set_sides(sides);
@@ -385,6 +500,42 @@ impl Window {
             if let Some(this) = this.upgrade() {
                 this.use_picture(side, file);
             }
+        });
+        let this = self.downgrade();
+        imp.cursor_details.connect_choose(move || {
+            if let Some(this) = this.upgrade() {
+                this.choose_cursor_pictures();
+            }
+        });
+        let this = self.downgrade();
+        imp.cursor_details.connect_edit(move || {
+            if let Some(this) = this.upgrade() {
+                this.edit_cursor();
+            }
+        });
+        let this = self.downgrade();
+        imp.cursor_details.connect_dropped(move |files| {
+            if let Some(this) = this.upgrade() {
+                this.use_cursor_files(files);
+            }
+        });
+        let this = self.downgrade();
+        imp.cursor_details.connect_hotspot(move |x, y| {
+            let Some(this) = this.upgrade() else { return };
+            let Some((name, title)) = this.selected_cursor().map(|i| (i.entry().name.clone(), i.entry().title.clone())) else { return };
+            this.change(|pack| pack.set_cursor_hotspot(&name, (x, y)), &format!("Hotspot of {title} moved"), None);
+        });
+        let this = self.downgrade();
+        imp.cursor_details.connect_timing(move |nominal, delay| {
+            let Some(this) = this.upgrade() else { return };
+            let Some(item) = this.selected_cursor() else { return };
+            let (name, title, drawing) = (item.entry().name.clone(), item.entry().title.clone(), item.entry().drawing.clone());
+            let Some(mut drawing) = drawing.map(|d| (*d).clone()) else { return };
+            drawing.nominal = nominal;
+            if drawing.frames.len() > 1 {
+                drawing.frames.iter_mut().for_each(|(_, d)| *d = delay);
+            }
+            this.change(|pack| pack.set_cursor(&name, &drawing), &format!("{title} changed"), None);
         });
         // Start with the pane open only where it doesn't cover anything.
         imp.details_split.connect_collapsed_notify(|split| split.set_show_sidebar(!split.is_collapsed()));
@@ -588,11 +739,13 @@ impl Window {
         imp.pack.replace(Some(pack));
         if reload {
             self.update_entries(entries);
+            self.fill_cursors();
         } else {
             imp.editing.stop();
             imp.search.set_text("");
             imp.query.replace(String::new());
             self.fill(entries);
+            self.fill_cursors();
             self.build_sections();
             imp.details_split.set_show_sidebar(!imp.details_split.is_collapsed());
         }
@@ -607,6 +760,7 @@ impl Window {
         imp.pack.replace(None);
         imp.editing.stop();
         self.fill(Vec::new());
+        self.fill_cursors();
         self.set_title(Some("Pictogram"));
         self.update_actions();
         imp.pages.set_visible_child_name("start");
@@ -706,13 +860,22 @@ impl Window {
             catalog::build(pack, &self.imp().apps.borrow())
         };
         self.update_entries(entries);
+        self.fill_cursors();
         self.add_new_sections();
         self.update_counts();
     }
 
     fn sections_with_icons(&self) -> Vec<Section> {
-        let has = |section: &Section| *section == Section::Unsaved || self.items().any(|i| section.holds(&i.entry()));
-        let all = Category::ALL.into_iter().map(Section::Category).chain([Section::NoDark, Section::NotCovered, Section::Unsaved]);
+        let has_cursors = self.imp().has_cursors.get();
+        let has = |section: &Section| match section {
+            Section::Unsaved | Section::Cursors => true,
+            Section::MissingCursors => self.cursor_items().any(|i| section.holds_cursor(&i.entry(), has_cursors)),
+            _ => self.items().any(|i| section.holds(&i.entry())),
+        };
+        let all = Category::ALL
+            .into_iter()
+            .map(Section::Category)
+            .chain([Section::Cursors, Section::NoDark, Section::NotCovered, Section::MissingCursors, Section::Unsaved]);
         all.filter(has).collect()
     }
 
@@ -739,7 +902,7 @@ impl Window {
         imp.section_rows.take();
         imp.sections.remove_all();
         let sections = self.sections_with_icons();
-        let to_do = sections.iter().filter(|s| matches!(s, Section::Category(_))).count();
+        let to_do = sections.iter().filter(|s| matches!(s, Section::Category(_) | Section::Cursors)).count();
         for (i, section) in sections.into_iter().enumerate() {
             if i == to_do {
                 let label = gtk::Label::builder()
@@ -765,8 +928,10 @@ impl Window {
     }
 
     fn update_counts(&self) {
+        let has_cursors = self.imp().has_cursors.get();
         for s in self.imp().section_rows.borrow().iter() {
-            let n = self.items().filter(|i| s.section.holds(&i.entry())).count();
+            let cursors = self.cursor_items().filter(|i| s.section.holds_cursor(&i.entry(), has_cursors)).count();
+            let n = self.items().filter(|i| s.section.holds(&i.entry())).count() + cursors;
             s.count.set_label(&with_commas(n));
             s.count.set_visible(n > 0);
         }
@@ -776,31 +941,269 @@ impl Window {
         if let Some(filter) = &*self.imp().filter.borrow() {
             filter.changed(gtk::FilterChange::Different);
         }
+        if let Some(filter) = &*self.imp().cursor_filter.borrow() {
+            filter.changed(gtk::FilterChange::Different);
+        }
         self.update_heading();
     }
 
     fn update_heading(&self) {
         let imp = self.imp();
         let Some(section) = imp.section.get() else { return };
-        let shown = imp.selection.borrow().as_ref().map_or(0, |s| s.n_items()) as usize;
+        let cursors = section.is_cursors();
+        let shown = if cursors { &imp.cursor_selection } else { &imp.selection }.borrow().as_ref().map_or(0, |s| s.n_items()) as usize;
+        let (one, many) = if cursors { ("cursor", "cursors") } else { ("icon", "icons") };
         imp.heading.set_title(section.title());
-        imp.heading.set_subtitle(&format!("{} {}", with_commas(shown), if shown == 1 { "icon" } else { "icons" }));
+        imp.heading.set_subtitle(&format!("{} {}", with_commas(shown), if shown == 1 { one } else { many }));
         imp.content_page.set_title(section.title());
         if shown > 0 {
-            imp.grid_pages.set_visible_child_name("grid");
+            imp.grid_pages.set_visible_child_name(if cursors { "cursors" } else { "grid" });
             return;
         }
         let (icon, title, text) = match section {
             _ if !imp.query.borrow().is_empty() => ("edit-find-symbolic", "No Results Found", "Try a different search or section"),
+            Section::Unsaved if self.cursor_items().any(|i| i.entry().unsaved) => {
+                ("object-select-symbolic", "No Unsaved Icons", "Changed cursors are marked with a dot under Cursors until they are saved")
+            }
             Section::Unsaved => ("object-select-symbolic", "No Unsaved Changes", "Edited icons appear here until they are saved"),
             Section::NoDark => ("object-select-symbolic", "All Done", "Every app icon has a dark version"),
             Section::NotCovered => ("object-select-symbolic", "All Done", "Every installed app and common folder has an icon in this pack"),
+            Section::MissingCursors => ("object-select-symbolic", "All Done", "The pack has every usual cursor"),
+            Section::Cursors => ("input-mouse-symbolic", "No Cursors", ""),
             Section::Category(_) => ("image-x-generic-symbolic", "No Icons", ""),
         };
         imp.empty.set_icon_name(Some(icon));
         imp.empty.set_title(title);
         imp.empty.set_description(Some(text).filter(|t| !t.is_empty()));
         imp.grid_pages.set_visible_child_name("empty");
+    }
+
+    // ---- Cursors
+
+    fn cursor_items(&self) -> impl Iterator<Item = CursorItem> {
+        let store = self.imp().cursor_store.borrow().clone().expect("set up with the window");
+        (0..store.n_items()).filter_map(move |i| store.item(i).and_downcast())
+    }
+
+    /// Reads the pack's cursors again, keeping the pictures of ones that are the same.
+    fn fill_cursors(&self) {
+        let imp = self.imp();
+        let store = imp.cursor_store.borrow().clone().expect("set up with the window");
+        let selection = imp.cursor_selection.borrow().clone().expect("set up with the window");
+        let selected = selection.selected_item().and_downcast::<CursorItem>();
+        let (entries, sizes) = {
+            let pack = imp.pack.borrow();
+            match &*pack {
+                Some(pack) => {
+                    let old: Vec<CursorEntry> = self.cursor_items().map(|i| i.entry().clone()).collect();
+                    (cursors::build(pack, &old), pack.cursor_sizes())
+                }
+                None => (Vec::new(), Vec::new()),
+            }
+        };
+        imp.has_cursors.set(entries.iter().any(|e| e.in_pack));
+        cursors::update_store(&store, entries);
+        imp.cursor_details.set_sizes(sizes);
+        if let Some(filter) = &*imp.cursor_filter.borrow() {
+            filter.changed(gtk::FilterChange::Different);
+        }
+        if let Some(selected) = selected {
+            let at = (0..selection.n_items()).find(|i| selection.item(*i).and_downcast::<CursorItem>().as_ref() == Some(&selected));
+            selection.set_selected(at.unwrap_or(gtk::INVALID_LIST_POSITION));
+        }
+    }
+
+    fn in_cursors(&self) -> bool {
+        self.imp().section.get().is_some_and(Section::is_cursors)
+    }
+
+    fn selected_cursor(&self) -> Option<CursorItem> {
+        self.imp().cursor_selection.borrow().as_ref()?.selected_item().and_downcast()
+    }
+
+    fn choose_cursor_pictures(&self) {
+        if self.selected_cursor().is_none() {
+            return;
+        }
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            let filter = gtk::FileFilter::new();
+            filter.set_name(Some("SVG Images"));
+            filter.add_mime_type("image/svg+xml");
+            let filters = gio::ListStore::new::<gtk::FileFilter>();
+            filters.append(&filter);
+            let dialog = gtk::FileDialog::builder().title("Choose Cursor Pictures").modal(true).filters(&filters).build();
+            if let Ok(files) = dialog.open_multiple_future(Some(&this)).await {
+                let files: Vec<gio::File> = (0..files.n_items()).filter_map(|i| files.item(i).and_downcast()).collect();
+                this.use_cursor_files(files);
+            }
+        });
+    }
+
+    /// One SVG makes a still cursor; several, or a folder of them, a moving one,
+    /// frames in the order of their names.
+    fn use_cursor_files(&self, files: Vec<gio::File>) {
+        let Some(item) = self.selected_cursor() else { return };
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            let mut pictures = Vec::new();
+            for file in files {
+                let is_folder = file.query_file_type(gio::FileQueryInfoFlags::NONE, gio::Cancellable::NONE) == gio::FileType::Directory;
+                if !is_folder {
+                    pictures.push(file);
+                    continue;
+                }
+                let Ok(list) = file.enumerate_children_future("standard::name", gio::FileQueryInfoFlags::NONE, glib::Priority::DEFAULT).await else { continue };
+                let mut inside = Vec::new();
+                while let Ok(infos) = list.next_files_future(64, glib::Priority::DEFAULT).await {
+                    if infos.is_empty() {
+                        break;
+                    }
+                    inside.extend(infos.into_iter().map(|i| i.name()).filter(|n| n.extension().is_some_and(|x| x.eq_ignore_ascii_case("svg"))));
+                }
+                inside.sort();
+                pictures.extend(inside.into_iter().map(|n| file.child(n)));
+            }
+            pictures.sort_by_key(|f| f.basename());
+            if pictures.is_empty() {
+                return this.explain("No Pictures Found", "Choose SVG files, or a folder that holds them").await;
+            }
+            let mut svgs = Vec::new();
+            for file in &pictures {
+                match file.load_contents_future().await {
+                    Ok((bytes, _)) => svgs.push(bytes.to_vec()),
+                    Err(error) => {
+                        let name = file.basename().map(|n| n.display().to_string()).unwrap_or_default();
+                        return this.explain(&format!("Couldn’t Read “{name}”"), error.message()).await;
+                    }
+                }
+            }
+            let (name, title, in_pack, usual) = {
+                let e = item.entry();
+                (e.name.clone(), e.title.clone(), e.in_pack, e.usual_aliases.clone())
+            };
+            let frames = svgs.len();
+            let result = {
+                let mut pack = this.imp().pack.borrow_mut();
+                let Some(pack) = &mut *pack else { return };
+                pack.cursor_from_svgs(&name, svgs, None).and_then(|drawing| pack.set_cursor(&name, &drawing)).and_then(|()| {
+                    // A new usual cursor gets the other names apps ask for it by.
+                    usual.iter().filter(|_| !in_pack).try_for_each(|other| pack.add_cursor_name(&name, other))
+                })
+            };
+            match result {
+                Ok(()) => {
+                    this.rebuild();
+                    if !in_pack {
+                        this.reveal_cursor(&name);
+                    }
+                    let verb = if in_pack { "replaced" } else { "added" };
+                    let frames = if frames > 1 { format!(" with {frames} frames") } else { String::new() };
+                    this.say_with_undo(&format!("{title} {verb}{frames}"));
+                }
+                Err(error) => this.explain("Couldn’t Use the Pictures", &sentence(&error)).await,
+            }
+        });
+    }
+
+    /// Goes to the pack's cursors and selects one.
+    fn reveal_cursor(&self, name: &str) {
+        let imp = self.imp();
+        let wanted = Section::Cursors;
+        if imp.section.get() != Some(wanted) {
+            let row = imp.section_rows.borrow().iter().find(|s| s.section == wanted).map(|s| s.row.clone());
+            imp.sections.select_row(row.as_ref());
+        }
+        let Some(selection) = imp.cursor_selection.borrow().clone() else { return };
+        let at = (0..selection.n_items()).find(|i| selection.item(*i).and_downcast::<CursorItem>().is_some_and(|c| c.entry().name == name && c.entry().in_pack));
+        if let Some(at) = at {
+            imp.cursor_grid.scroll_to(at, gtk::ListScrollFlags::SELECT | gtk::ListScrollFlags::FOCUS, None);
+        }
+    }
+
+    fn edit_cursor(&self) {
+        let Some(item) = self.selected_cursor() else { return };
+        let (name, title, drawing) = (item.entry().name.clone(), item.entry().title.clone(), item.entry().drawing.clone());
+        let Some(svg) = drawing.and_then(|d| match d.frames.as_slice() {
+            [(pictogram_core::CursorPicture::Svg(svg), _)] => Some(svg.to_vec()),
+            _ => None,
+        }) else {
+            return;
+        };
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            let Some(editor) = editing::opener() else {
+                return this.explain("No SVG Editor Found", "Install an app that edits SVG files, such as Inkscape").await;
+            };
+            // The working copies of cursors go in a folder of their own.
+            let id = IconId::new("cursors", format!("{name}.svg"));
+            let window = this.downgrade();
+            let (taken, shown) = (name.clone(), title.clone());
+            let started = this.imp().editing.start(&id, Side::Light, &svg, move |svg| {
+                if let Some(window) = window.upgrade() {
+                    window.take_cursor_edit(&taken, &shown, svg);
+                }
+            });
+            let opened = match started {
+                Ok(file) => editor.open(&file, &this).await,
+                Err(error) => Err(error),
+            };
+            match opened {
+                Ok(()) => this.say(&format!("Changes to {title} appear here when they are saved in {}", editor.name())),
+                Err(error) => this.explain(&format!("Couldn’t Open {}", editor.name()), error.message()).await,
+            }
+        });
+    }
+
+    fn take_cursor_edit(&self, name: &str, title: &str, svg: Vec<u8>) {
+        let result = match &mut *self.imp().pack.borrow_mut() {
+            Some(pack) => pack.cursor_drawing(name).and_then(|mut drawing| {
+                // The same hotspot and size, unless the canvas changed.
+                let fresh = pack.cursor_from_svgs(name, vec![svg], None)?;
+                if fresh.canvas() != drawing.canvas() {
+                    drawing = fresh;
+                } else {
+                    drawing.frames = fresh.frames;
+                }
+                pack.set_cursor(name, &drawing)
+            }),
+            None => return,
+        };
+        match result {
+            Ok(()) => {
+                self.rebuild();
+                self.say_with_undo(&format!("{title} updated"));
+            }
+            Err(error) => self.say(&format!("{title} wasn’t updated: {error}")),
+        }
+    }
+
+    fn ask_for_cursor_name(&self) {
+        let Some(item) = self.selected_cursor().filter(|i| i.entry().in_pack) else { return };
+        let (name, title) = (item.entry().name.clone(), item.entry().title.clone());
+        let dialog = adw::AlertDialog::new(Some("Add Name"), Some(&format!("Apps that ask for this cursor name will show {title}")));
+        dialog.add_responses(&[("cancel", "Cancel"), ("add", "Add")]);
+        dialog.set_response_appearance("add", adw::ResponseAppearance::Suggested);
+        dialog.set_response_enabled("add", false);
+        dialog.set_default_response(Some("add"));
+        dialog.set_close_response("cancel");
+        let entry = adw::EntryRow::builder().title("Cursor name").activates_default(true).build();
+        let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+        list.append(&entry);
+        dialog.set_extra_child(Some(&list));
+        let answers = dialog.downgrade();
+        entry.connect_changed(move |entry| {
+            if let Some(dialog) = answers.upgrade() {
+                dialog.set_response_enabled("add", !entry.text().trim().is_empty());
+            }
+        });
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            if dialog.choose_future(Some(&this)).await == "add" {
+                let new = entry.text().trim().to_owned();
+                this.change(|pack| pack.add_cursor_name(&name, &new), &format!("{new} shows {title} now"), None);
+            }
+        });
     }
 
     // ---- Editing
@@ -1223,6 +1626,17 @@ impl Window {
         set("save", pack.as_ref().is_some_and(Pack::is_changed));
         for name in ["reload", "close-pack", "search", "new-icon", "export"] {
             set(name, pack.is_some());
+        }
+        if self.in_cursors() {
+            let cursor = self.selected_cursor();
+            set("replace", pack.is_some() && cursor.is_some());
+            let in_pack = cursor.as_ref().is_some_and(|i| i.entry().in_pack);
+            let editable = cursor.as_ref().is_some_and(|i| i.entry().has_svg && !i.entry().animated());
+            set("edit", pack.is_some() && editable);
+            set("add-name", pack.is_some() && in_pack);
+            set("accent", false);
+            set("build", false);
+            return;
         }
         let selected = self.selected();
         set("replace", pack.is_some() && selected.is_some());

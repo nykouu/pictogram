@@ -6,6 +6,8 @@
 
 mod archive;
 mod build;
+mod cursor_render;
+mod cursors;
 mod error;
 mod export;
 mod icon;
@@ -17,9 +19,11 @@ mod recolor;
 mod settings;
 mod tree;
 mod view;
+mod xcursor;
 
 pub use archive::{unpack, Unpacked};
 pub use build::{logo_canvas, Background, BuildSide, Composer, Recipe, Template};
+pub use cursors::{Cursor, CursorDrawing, CursorPicture, STANDARD_CURSORS};
 pub use error::{Error, Result};
 pub use export::{installed_at, ExportOptions, ExportReport};
 pub use icon::IconId;

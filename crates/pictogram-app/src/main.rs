@@ -1,5 +1,7 @@
 mod build_dialog;
 mod catalog;
+mod cursor_details;
+mod cursors;
 mod details;
 mod editing;
 mod export_dialog;

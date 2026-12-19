@@ -20,6 +20,8 @@ struct State {
     color: adw::ComboRow,
     apps: adw::SwitchRow,
     live: adw::SwitchRow,
+    cursors: adw::SwitchRow,
+    has_cursors: bool,
     place: adw::ComboRow,
     note: gtk::Label,
     problem: gtk::Label,
@@ -45,12 +47,18 @@ impl State {
             accent_apps: self.apps.is_active() && !self.accents.is_empty(),
             live_accent: self.live.is_active() && !self.accents.is_empty(),
             replace: true,
+            cursor_theme: false,
         };
-        if self.every_color() {
+        let mut all = if self.every_color() {
             self.accents.iter().map(|a| with(format!("{}-{a}", self.name()), Some(a.clone()))).collect()
         } else {
             vec![with(self.name(), self.accents.get(self.color.selected() as usize).cloned())]
+        };
+        // The cursors look the same in every color, so one cursor theme is enough.
+        if let Some(first) = all.first_mut() {
+            first.cursor_theme = self.has_cursors && self.cursors.is_active();
         }
+        all
     }
 
     fn update(&self) {
@@ -66,12 +74,19 @@ impl State {
         self.problem.set_visible(false);
         let dark = self.pack.layout().layers.iter().any(|l| l.role == pictogram_core::Role::Dark);
         self.note.set_visible(!name.is_empty());
-        self.note.set_label(&match (self.every_color(), dark) {
+        let mut note = match (self.every_color(), dark) {
             (true, true) => format!("Makes {} themes, from {name}-{} on, each with a -dark version", self.accents.len() * 2, self.accents[0]),
             (true, false) => format!("Makes {} themes, from {name}-{} on", self.accents.len(), self.accents[0]),
             (false, true) => format!("Makes two themes, {name} and {name}-dark. Choose the one that suits your desktop’s style"),
             (false, false) => format!("Makes one theme, {name}"),
-        });
+        };
+        if self.has_cursors && self.cursors.is_active() {
+            let first = if self.every_color() { format!("{name}-{}", self.accents[0]) } else { name.clone() };
+            note.push_str(&format!(". The cursors also go in {first}-cursors, to pick on their own"));
+        } else if self.has_cursors {
+            note.push_str(". The cursors come with the icons");
+        }
+        self.note.set_label(&note);
     }
 
     fn say(&self, problem: &str) {
@@ -245,6 +260,13 @@ pub fn show(parent: &impl IsA<gtk::Widget>, pack: Pack, done: impl Fn(&str) + 's
     color_group.add(&apps);
     color_group.add(&live);
     live.set_visible(accents.iter().any(|a| find_accent(a).is_some()));
+    let has_cursors = !pack.cursors().is_empty();
+    let cursors = adw::SwitchRow::builder()
+        .title("Also as a Cursor Theme")
+        .subtitle("A theme of only the cursors, for choosing them apart from the icons")
+        .build();
+    let cursor_group = adw::PreferencesGroup::builder().title("Cursors").visible(has_cursors).build();
+    cursor_group.add(&cursors);
     let place = adw::ComboRow::builder().title("Export As").model(&gtk::StringList::new(&PLACES.map(|(t, _)| t))).build();
     let place_group = adw::PreferencesGroup::new();
     place_group.add(&place);
@@ -262,6 +284,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, pack: Pack, done: impl Fn(&str) + 's
     page.append(&problem);
     page.append(&name_group);
     page.append(&color_group);
+    page.append(&cursor_group);
     page.append(&place_group);
     if pack.is_changed() {
         let unsaved = "Changes that aren’t saved yet are included";
@@ -292,6 +315,8 @@ pub fn show(parent: &impl IsA<gtk::Widget>, pack: Pack, done: impl Fn(&str) + 's
         color: color.clone(),
         apps,
         live,
+        cursors: cursors.clone(),
+        has_cursors,
         place: place.clone(),
         note,
         problem,
@@ -305,6 +330,12 @@ pub fn show(parent: &impl IsA<gtk::Widget>, pack: Pack, done: impl Fn(&str) + 's
     });
     let s = Rc::downgrade(&state);
     name.connect_changed(move |_| {
+        if let Some(s) = s.upgrade() {
+            s.update();
+        }
+    });
+    let s = Rc::downgrade(&state);
+    cursors.connect_active_notify(move |_| {
         if let Some(s) = s.upgrade() {
             s.update();
         }

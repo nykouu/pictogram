@@ -20,6 +20,9 @@ pub struct ExportOptions {
     pub live_accent: bool,
     /// Takes the place of themes that are there already.
     pub replace: bool,
+    /// Also writes the cursors as a theme of their own, `name-cursors`, for
+    /// people who only want those.
+    pub cursor_theme: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -41,11 +44,12 @@ struct Theme {
     name: String,
     variant: Variant,
     index: String,
+    cursors_only: bool,
 }
 
 /// Which of the themes an export would write are in `dest` already.
 pub fn installed_at(dest: &Path, names: &[String]) -> Vec<PathBuf> {
-    let paths = names.iter().flat_map(|n| [dest.join(n), dest.join(format!("{n}-dark"))]);
+    let paths = names.iter().flat_map(|n| [dest.join(n), dest.join(format!("{n}-dark")), dest.join(format!("{n}-cursors"))]);
     paths.filter(|p| is_taken(p)).collect()
 }
 
@@ -125,10 +129,15 @@ impl Pack {
         check_pack_name(name)?;
         let light = Variant { dark: false, accent: options.accent.clone().or(self.browse_variant().accent), accent_apps: options.accent_apps };
         let index = if options.live_accent { self.index().following_colors() } else { self.index().clone() };
-        let mut themes = vec![Theme { name: name.clone(), variant: light.clone(), index: index.with_name(name) }];
+        let mut themes = vec![Theme { name: name.clone(), variant: light.clone(), index: index.with_name(name), cursors_only: false }];
         if let Some(dark) = self.layout().layer(&Role::Dark) {
             let dir = dark.target.as_deref().unwrap_or_default();
-            themes.push(Theme { name: format!("{name}-dark"), variant: Variant { dark: true, ..light }, index: dark_index(name, dir) });
+            themes.push(Theme { name: format!("{name}-dark"), variant: Variant { dark: true, ..light.clone() }, index: dark_index(name, dir), cursors_only: false });
+        }
+        if options.cursor_theme && !self.cursors().is_empty() {
+            let inherits = self.index().get("Inherits").map(|i| format!("Inherits={i}\n")).unwrap_or_default();
+            let index = format!("[Icon Theme]\nName={name} Cursors\nComment=The cursors of {name}\n{inherits}");
+            themes.push(Theme { name: format!("{name}-cursors"), variant: light, index, cursors_only: true });
         }
         for theme in &themes {
             self.view(&theme.variant)?;
@@ -138,8 +147,12 @@ impl Pack {
 
     fn write_whole(&self, path: &Path, theme: &Theme, options: &ExportOptions, report: &mut ExportReport) -> Result<()> {
         fs::create_dir_all(path).at(path)?;
-        let live = if options.live_accent { theme.variant.accent.as_deref().and_then(find_accent) } else { None };
-        self.write_theme(path, &theme.variant, live, report)?;
+        if theme.cursors_only {
+            self.copy_base(path, |rel| rel.starts_with("cursors/") || rel.starts_with("cursors_scalable/"))?;
+        } else {
+            let live = if options.live_accent { theme.variant.accent.as_deref().and_then(find_accent) } else { None };
+            self.write_theme(path, &theme.variant, live, report)?;
+        }
         self.copy_credits(path)?;
         let file = path.join("index.theme");
         fs::write(&file, &theme.index).at(&file)
@@ -205,11 +218,18 @@ impl Pack {
 
     /// Carries along what isn't edited: cursors, licenses, linked folders.
     fn copy_extras(&self, root: &Path) -> Result<()> {
-        let base = &self.layout().layer(&Role::Base).expect("every layout has a base").path;
         let icon_dirs = self.index().directories();
-        for (rel, node) in self.tree_under(base) {
+        self.copy_base(root, |rel| {
             let is_icon = rel.rsplit_once('/').is_some_and(|(dir, _)| icon_dirs.contains(&dir));
-            if is_icon || rel == SETTINGS_FILE || rel.starts_with("pictogram/") || rel.starts_with('.') || rel == "index.theme" || rel == "icon-theme.cache" {
+            !(is_icon || rel == SETTINGS_FILE || rel.starts_with("pictogram/") || rel.starts_with('.') || rel == "index.theme" || rel == "icon-theme.cache")
+        })
+    }
+
+    /// Copies what the base layer has outside the icon folders, as it is.
+    fn copy_base(&self, root: &Path, wanted: impl Fn(&str) -> bool) -> Result<()> {
+        let base = &self.layout().layer(&Role::Base).expect("every layout has a base").path;
+        for (rel, node) in self.tree_under(base) {
+            if !wanted(&rel) {
                 continue;
             }
             let to = root.join(&rel);

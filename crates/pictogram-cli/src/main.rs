@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
-use pictogram_core::{AccentRule, Background, BuildSide, Drawing, HueRange, ExportOptions, IconId, LayoutKind, Pack, Recipe, Side, View};
+use pictogram_core::{AccentRule, STANDARD_CURSORS, Background, BuildSide, Drawing, HueRange, ExportOptions, IconId, LayoutKind, Pack, Recipe, Side, View};
 
 /// Inspect, edit and export Linux icon packs
 #[derive(Parser)]
@@ -81,6 +81,41 @@ enum Command {
         #[arg(long, default_value_t = 40.0)]
         saturation: f64,
     },
+    /// List the cursors and their names
+    Cursors {
+        pack: PathBuf,
+        /// List the usual cursors the pack doesn't have
+        #[arg(long)]
+        missing: bool,
+    },
+    /// Give a cursor new SVG pictures, one for each frame, or add a new cursor
+    ReplaceCursor {
+        pack: PathBuf,
+        cursor: String,
+        /// SVG files, or one folder of them taken in name order
+        #[arg(required = true)]
+        svgs: Vec<PathBuf>,
+        /// Time between frames in milliseconds
+        #[arg(long)]
+        delay: Option<u32>,
+        /// Point that clicks, in the picture's pixels, such as 4,4
+        #[arg(long, value_parser = point)]
+        hotspot: Option<(f64, f64)>,
+        /// Size the pictures are drawn for, in pixels
+        #[arg(long)]
+        nominal: Option<f64>,
+    },
+    /// Move the point of a cursor that clicks, in the picture's pixels
+    Hotspot {
+        pack: PathBuf,
+        cursor: String,
+        #[arg(value_parser = point)]
+        at: (f64, f64),
+    },
+    /// Give a cursor another name
+    AddCursorName { pack: PathBuf, cursor: String, name: String },
+    /// Remove an extra name of a cursor
+    RemoveCursorName { pack: PathBuf, name: String },
     /// Write installable themes into a folder, or into a file that ends in .tar.gz
     Export {
         pack: PathBuf,
@@ -99,7 +134,15 @@ enum Command {
         /// Take the place of themes that are there already
         #[arg(long)]
         replace: bool,
+        /// Also write the cursors as a theme of their own
+        #[arg(long)]
+        cursor_theme: bool,
     },
+}
+
+fn point(text: &str) -> Result<(f64, f64), String> {
+    let parts = text.split_once(',').and_then(|(a, b)| Some((a.trim().parse::<f64>().ok()?, b.trim().parse::<f64>().ok()?)));
+    parts.filter(|(x, y)| x.is_finite() && y.is_finite()).ok_or("give two numbers, such as 4,4".into())
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -209,10 +252,68 @@ fn main() -> Result<()> {
             pack.set_accent_rule(&id, rule)?;
             save(&mut pack)?;
         }
-        Command::Export { pack, folder, name, accent, apps, live, replace } => {
+        Command::Cursors { pack, missing } => {
+            let pack = Pack::open(pack)?;
+            if missing {
+                let has = |n: &str| pack.find_cursor(n).is_some();
+                for (name, title, others) in STANDARD_CURSORS {
+                    if !has(name) && !others.iter().any(|o| has(o)) {
+                        println!("{name}\t{title}");
+                    }
+                }
+            } else {
+                for c in pack.cursors() {
+                    let kinds = match (c.has_svg, c.has_xcursor) { (true, true) => "svg+xcursor", (true, false) => "svg", _ => "xcursor" };
+                    println!("{}\t{kinds}\t{}", c.name, c.aliases.join(" "));
+                }
+            }
+        }
+        Command::ReplaceCursor { pack, cursor, svgs, delay, hotspot, nominal } => {
+            let mut pack = Pack::open(pack)?;
+            let mut files = Vec::new();
+            for path in svgs {
+                if path.is_dir() {
+                    let mut inside: Vec<_> = std::fs::read_dir(&path)?.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "svg")).collect();
+                    inside.sort();
+                    files.extend(inside);
+                } else {
+                    files.push(path);
+                }
+            }
+            let svgs = files.iter().map(|f| std::fs::read(f).with_context(|| f.display().to_string())).collect::<Result<Vec<_>>>()?;
+            let mut drawing = pack.cursor_from_svgs(&cursor, svgs, delay)?;
+            drawing.hotspot = hotspot.unwrap_or(drawing.hotspot);
+            drawing.nominal = nominal.unwrap_or(drawing.nominal);
+            let is_new = pack.find_cursor(&cursor).is_none();
+            pack.set_cursor(&cursor, &drawing)?;
+            // A new usual cursor also gets the other names apps ask for it by.
+            if let Some((_, _, others)) = STANDARD_CURSORS.iter().find(|(name, _, _)| *name == cursor).filter(|_| is_new) {
+                let free: Vec<_> = others.iter().filter(|o| pack.find_cursor(o).is_none()).collect();
+                for other in free {
+                    pack.add_cursor_name(&cursor, other)?;
+                }
+            }
+            save(&mut pack)?;
+        }
+        Command::Hotspot { pack, cursor, at } => {
+            let mut pack = Pack::open(pack)?;
+            pack.set_cursor_hotspot(&cursor, at)?;
+            save(&mut pack)?;
+        }
+        Command::AddCursorName { pack, cursor, name } => {
+            let mut pack = Pack::open(pack)?;
+            pack.add_cursor_name(&cursor, &name)?;
+            save(&mut pack)?;
+        }
+        Command::RemoveCursorName { pack, name } => {
+            let mut pack = Pack::open(pack)?;
+            pack.remove_cursor_name(&name)?;
+            save(&mut pack)?;
+        }
+        Command::Export { pack, folder, name, accent, apps, live, replace, cursor_theme } => {
             let pack = Pack::open(pack)?;
             let name = name.unwrap_or_else(|| pack.index().name().to_owned());
-            let options = ExportOptions { name, accent, accent_apps: apps, live_accent: live, replace };
+            let options = ExportOptions { name, accent, accent_apps: apps, live_accent: live, replace, cursor_theme };
             let is_archive = folder.to_string_lossy().ends_with(".tar.gz");
             let report = if is_archive { pack.export_archive(folder, &[options])? } else { pack.export(folder, &options)? };
             report.themes.iter().for_each(|t| println!("{}", t.display()));
@@ -252,6 +353,11 @@ fn info(pack: &Pack) {
         let here: Vec<_> = drawings.iter().filter(|d| d.id.dir == dir).collect();
         let names: usize = here.iter().map(|d| d.aliases.len() + 1).sum();
         println!("{dir:<24}{:>9}{names:>9}{:>9}", here.len(), here.iter().filter(|d| d.has_dark).count());
+    }
+    let cursors = pack.cursors();
+    if !cursors.is_empty() {
+        let names: usize = cursors.iter().map(|c| 1 + c.aliases.len()).sum();
+        println!("\ncursors: {} with {names} names", cursors.len());
     }
     if !pack.layout().accents.is_empty() {
         println!("\naccents: {}", pack.layout().accents.join(", "));

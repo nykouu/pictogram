@@ -56,7 +56,7 @@ pub struct SaveReport {
 
 /// A file or link together with what it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Content {
+pub(crate) enum Content {
     File(Arc<[u8]>),
     Link(String),
 }
@@ -651,7 +651,7 @@ impl Pack {
         (!self.pending.contains_key(path)).then(|| self.root.join(path))
     }
 
-    fn base(&self) -> &Layer {
+    pub(crate) fn base(&self) -> &Layer {
         self.layout.layer(&Role::Base).expect("every layout has a base")
     }
 
@@ -693,7 +693,7 @@ impl Pack {
         }
     }
 
-    fn content(&self, path: &str) -> Result<Option<Content>> {
+    pub(crate) fn content(&self, path: &str) -> Result<Option<Content>> {
         if let Some(p) = self.pending.get(path) {
             return Ok(p.content.clone());
         }
@@ -704,7 +704,7 @@ impl Pack {
         })
     }
 
-    fn apply(&mut self, label: String, edits: Vec<(String, Option<Content>)>) -> Result<()> {
+    pub(crate) fn apply(&mut self, label: String, edits: Vec<(String, Option<Content>)>) -> Result<()> {
         let mut changes = Vec::with_capacity(edits.len());
         for (path, after) in edits {
             let before = self.content(&path)?;

@@ -271,7 +271,20 @@
                                 <property name="max-sidebar-width">320</property>
                                 <property name="sidebar-width-fraction">0.31</property>
                                 <property name="sidebar">
-                                  <object class="PictogramDetails" id="details"/>
+                                  <object class="GtkStack" id="side_pages">
+                                    <child>
+                                      <object class="GtkStackPage">
+                                        <property name="name">icon</property>
+                                        <property name="child"><object class="PictogramDetails" id="details"/></property>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkStackPage">
+                                        <property name="name">cursor</property>
+                                        <property name="child"><object class="PictogramCursorDetails" id="cursor_details"/></property>
+                                      </object>
+                                    </child>
+                                  </object>
                                 </property>
                                 <property name="content">
                                   <object class="GtkBox">
@@ -311,6 +324,23 @@
                                                 <property name="hscrollbar-policy">never</property>
                                                 <child>
                                                   <object class="GtkGridView" id="grid">
+                                                    <property name="min-columns">1</property>
+                                                    <property name="max-columns">14</property>
+                                                    <style><class name="icon-grid"/></style>
+                                                  </object>
+                                                </child>
+                                              </object>
+                                            </property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkStackPage">
+                                            <property name="name">cursors</property>
+                                            <property name="child">
+                                              <object class="GtkScrolledWindow">
+                                                <property name="hscrollbar-policy">never</property>
+                                                <child>
+                                                  <object class="GtkGridView" id="cursor_grid">
                                                     <property name="min-columns">1</property>
                                                     <property name="max-columns">14</property>
                                                     <style><class name="icon-grid"/></style>
