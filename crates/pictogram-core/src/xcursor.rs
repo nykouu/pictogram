@@ -59,7 +59,7 @@ pub(crate) fn read(data: &[u8]) -> Result<Vec<Image>> {
         let start = at + field(0)? as usize;
         let bytes = data.get(start..start + width as usize * height as usize * 4).ok_or_else(|| bad("an image is cut short"))?;
         let mut rgba = Vec::with_capacity(bytes.len());
-        for px in bytes.chunks_exact(4) {
+        for px in bytes.as_chunks::<4>().0 {
             // Stored as premultiplied ARGB in a little-endian word: B, G, R, A.
             let a = u32::from(px[3]);
             let straight = |c: u8| (u32::from(c) * 255 + a / 2).checked_div(a).map_or(0, |v| v.min(255) as u8);
@@ -94,7 +94,7 @@ pub(crate) fn write(images: &[Image]) -> Vec<u8> {
         for n in fields {
             put(&mut out, n);
         }
-        for px in image.rgba.chunks_exact(4) {
+        for px in image.rgba.as_chunks::<4>().0 {
             let a = u32::from(px[3]);
             let pre = |c: u8| ((u32::from(c) * a + 127) / 255) as u8;
             out.extend([pre(px[2]), pre(px[1]), pre(px[0]), px[3]]);

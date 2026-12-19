@@ -199,7 +199,7 @@ fn tint_png(data: &str, tint: [u8; 3]) -> Option<String> {
     }
     pixels.truncate(info.buffer_size());
     let (mut total, mut weighted) = (0u64, 0u64);
-    for p in pixels.chunks_exact(4) {
+    for p in pixels.as_chunks::<4>().0 {
         let (max, min) = (p[0].max(p[1]).max(p[2]), p[0].min(p[1]).min(p[2]));
         let saturation = if max == 0 { 0 } else { u64::from(max - min) * 255 / u64::from(max) };
         total += u64::from(p[3]);
@@ -208,7 +208,7 @@ fn tint_png(data: &str, tint: [u8; 3]) -> Option<String> {
     if total == 0 || weighted as f64 / total as f64 / 255.0 <= 0.25 {
         return None;
     }
-    for p in pixels.chunks_exact_mut(4) {
+    for p in pixels.as_chunks_mut::<4>().0 {
         p[..3].copy_from_slice(&tint);
     }
     let mut out = Vec::new();
