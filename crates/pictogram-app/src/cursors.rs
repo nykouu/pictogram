@@ -244,9 +244,7 @@ mod view {
     impl ObjectImpl for CursorView {
         fn signals() -> &'static [glib::subclass::Signal] {
             static SIGNALS: OnceLock<Vec<glib::subclass::Signal>> = OnceLock::new();
-            SIGNALS.get_or_init(|| {
-                vec![glib::subclass::Signal::builder("picked").param_types([f64::static_type(), f64::static_type()]).build()]
-            })
+            SIGNALS.get_or_init(|| vec![glib::subclass::Signal::builder("picked").param_types([f64::static_type(), f64::static_type()]).build()])
         }
 
         fn constructed(&self) {
@@ -408,12 +406,7 @@ impl CursorView {
         }
         let frame = imp.frame.get().min(drawing.frames.len().saturating_sub(1));
         let canvas = imp.canvas.get();
-        let texture = imp
-            .frames
-            .borrow_mut()
-            .entry(frame)
-            .or_insert_with(|| drawing.frames.get(frame).and_then(|(p, _)| texture(p, canvas, device)))
-            .clone();
+        let texture = imp.frames.borrow_mut().entry(frame).or_insert_with(|| drawing.frames.get(frame).and_then(|(p, _)| texture(p, canvas, device))).clone();
         let (w, h) = (canvas.0 * scale, canvas.1 * scale);
         let rect = graphene::Rect::new(x as f32, y as f32, w as f32, h as f32);
         if let Some(texture) = texture {
@@ -464,16 +457,9 @@ mod tile {
 
     impl Default for CursorTile {
         fn default() -> Self {
-            let label = |class: &str| {
-                gtk::Label::builder().ellipsize(pango::EllipsizeMode::End).css_classes([class]).max_width_chars(1).hexpand(true).build()
-            };
+            let label = |class: &str| gtk::Label::builder().ellipsize(pango::EllipsizeMode::End).css_classes([class]).max_width_chars(1).hexpand(true).build();
             let empty = || {
-                gtk::Image::builder()
-                    .icon_name("list-add-symbolic")
-                    .halign(gtk::Align::Center)
-                    .valign(gtk::Align::Center)
-                    .css_classes(["empty-slot"])
-                    .build()
+                gtk::Image::builder().icon_name("list-add-symbolic").halign(gtk::Align::Center).valign(gtk::Align::Center).css_classes(["empty-slot"]).build()
             };
             Self {
                 halves: gtk::Box::builder().homogeneous(true).css_classes(["halves"]).build(),
@@ -513,14 +499,8 @@ mod tile {
             self.light.add_overlay(&self.empty);
             self.dark.add_overlay(&self.dark_empty);
             self.light.add_overlay(&self.dot);
-            let text = gtk::Box::builder()
-                .orientation(gtk::Orientation::Vertical)
-                .spacing(2)
-                .margin_top(9)
-                .margin_bottom(10)
-                .margin_start(8)
-                .margin_end(8)
-                .build();
+            let text =
+                gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).margin_top(9).margin_bottom(10).margin_start(8).margin_end(8).build();
             self.subtitle.add_css_class("dim-label");
             self.subtitle.add_css_class("numeric");
             text.append(&self.title);
@@ -602,5 +582,9 @@ impl CursorTile {
 }
 
 fn names(n: usize) -> String {
-    if n == 1 { "1 name".to_owned() } else { format!("{n} names") }
+    if n == 1 {
+        "1 name".to_owned()
+    } else {
+        format!("{n} names")
+    }
 }

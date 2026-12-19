@@ -38,13 +38,7 @@ pub struct Editing {
 
 impl Editing {
     /// Writes a working copy and watches it. `changed` gets each new version.
-    pub fn start(
-        &self,
-        id: &IconId,
-        side: Side,
-        picture: &[u8],
-        changed: impl Fn(Vec<u8>) + 'static,
-    ) -> Result<gio::File, glib::Error> {
+    pub fn start(&self, id: &IconId, side: Side, picture: &[u8], changed: impl Fn(Vec<u8>) + 'static) -> Result<gio::File, glib::Error> {
         let failed = |e: io::Error| glib::Error::new(gio::IOErrorEnum::Failed, &e.to_string());
         let key = (id.clone(), side == Side::Dark);
         if let Some(session) = self.sessions.borrow().get(&key) {
@@ -134,7 +128,9 @@ pub const ASK: &str = "ask";
 pub enum Opener {
     App(gio::AppInfo),
     /// Inside a Flatpak only the desktop knows the apps, and opens them.
-    Desktop { ask: bool },
+    Desktop {
+        ask: bool,
+    },
 }
 
 impl Opener {
@@ -194,9 +190,7 @@ pub fn editor() -> Option<gio::AppInfo> {
     let apps = editors();
     let chosen = fs::read_to_string(choice_file()).unwrap_or_default();
     let find = |id: &str| apps.iter().find(|a| a.id().is_some_and(|i| i == id)).cloned();
-    find(chosen.trim())
-        .or_else(|| gio::AppInfo::default_for_type(SVG, false).and_then(|a| a.id()).and_then(|id| find(&id)))
-        .or_else(|| apps.first().cloned())
+    find(chosen.trim()).or_else(|| gio::AppInfo::default_for_type(SVG, false).and_then(|a| a.id()).and_then(|id| find(&id))).or_else(|| apps.first().cloned())
 }
 
 pub fn choose_editor(id: &str) {

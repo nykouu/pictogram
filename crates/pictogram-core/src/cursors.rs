@@ -5,7 +5,10 @@
 //! it, as with icons. When a cursor is changed, both forms are written, so that
 //! they never tell different stories.
 
-use std::{collections::{BTreeMap, BTreeSet}, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 use crate::{cursor_render::Svg, pack::Content, tree::Node, xcursor, Error, Pack, Result};
 
@@ -72,7 +75,11 @@ pub struct Cursor {
 pub enum CursorPicture {
     Svg(Arc<[u8]>),
     /// Straight RGBA, as an Xcursor file has it.
-    Pixels { width: u32, height: u32, rgba: Arc<[u8]> },
+    Pixels {
+        width: u32,
+        height: u32,
+        rgba: Arc<[u8]>,
+    },
 }
 
 /// Everything about how a cursor looks.
@@ -102,7 +109,11 @@ impl CursorDrawing {
 impl Pack {
     fn cursor_dir(&self, kind: &str) -> String {
         let base = &self.base().path;
-        if base.is_empty() { kind.to_owned() } else { format!("{base}/{kind}") }
+        if base.is_empty() {
+            kind.to_owned()
+        } else {
+            format!("{base}/{kind}")
+        }
     }
 
     /// The names in one of the two folders, each with the name it leads to.
@@ -144,14 +155,14 @@ impl Pack {
         let mut cursors: BTreeMap<String, Cursor> = BTreeMap::new();
         for (names, is_svg) in [(&svg, true), (&x, false)] {
             for (name, target) in names {
-                let cursor = cursors.entry(target.clone()).or_insert_with(|| Cursor {
-                    name: target.clone(),
-                    aliases: Vec::new(),
-                    has_svg: false,
-                    has_xcursor: false,
-                });
+                let cursor =
+                    cursors.entry(target.clone()).or_insert_with(|| Cursor { name: target.clone(), aliases: Vec::new(), has_svg: false, has_xcursor: false });
                 if name == target {
-                    if is_svg { cursor.has_svg = true } else { cursor.has_xcursor = true }
+                    if is_svg {
+                        cursor.has_svg = true
+                    } else {
+                        cursor.has_xcursor = true
+                    }
                 } else if !cursor.aliases.contains(name) {
                     cursor.aliases.push(name.clone());
                 }
@@ -386,14 +397,22 @@ impl Pack {
 
 fn check_cursor_name(name: &str) -> Result<()> {
     let bad = name.is_empty() || name.starts_with('.') || name.contains(['/', '\\']) || name.chars().any(|c| c.is_control() || c.is_whitespace());
-    if bad { Err(Error::BadCursorName(name.to_owned())) } else { Ok(()) }
+    if bad {
+        Err(Error::BadCursorName(name.to_owned()))
+    } else {
+        Ok(())
+    }
 }
 
 /// Written the way Adwair and Breeze write it: one frame on each line.
 fn metadata(files: &[String], drawing: &CursorDrawing) -> String {
     let number = |n: f64| {
         let n = (n * 1000.0).round() / 1000.0;
-        if n.fract() == 0.0 { format!("{}", n as i64) } else { format!("{n}") }
+        if n.fract() == 0.0 {
+            format!("{}", n as i64)
+        } else {
+            format!("{n}")
+        }
     };
     let animated = files.len() > 1;
     let lines: Vec<String> = files

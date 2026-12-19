@@ -1,6 +1,9 @@
 //! The packs opened last, kept in a small text file, newest first.
 
-use std::{fs, path::{Path, PathBuf}};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use gtk::glib;
 

@@ -22,10 +22,7 @@ impl IconId {
 
     /// The same folder and extension with another name.
     pub fn renamed(&self, name: &str) -> Result<Self, Error> {
-        let bad = name.is_empty()
-            || name.starts_with('.')
-            || name.contains(['/', '\\'])
-            || name.chars().any(char::is_control);
+        let bad = name.is_empty() || name.starts_with('.') || name.contains(['/', '\\']) || name.chars().any(char::is_control);
         if bad {
             return Err(Error::BadName(name.to_owned()));
         }

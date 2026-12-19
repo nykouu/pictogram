@@ -557,7 +557,9 @@ pub fn shapes_with_color(bytes: &[u8], color: &str) -> Result<Vec<usize>> {
     let wanted = whole_hex(color).unwrap_or_else(|| color.to_ascii_lowercase());
     let has = |node: Node| {
         ["fill", "stroke"].iter().any(|p| {
-            d.paint(node, p).filter(|v| !v.eq_ignore_ascii_case("currentColor")).is_some_and(|v| whole_hex(&v).unwrap_or_else(|| v.to_ascii_lowercase()) == wanted)
+            d.paint(node, p)
+                .filter(|v| !v.eq_ignore_ascii_case("currentColor"))
+                .is_some_and(|v| whole_hex(&v).unwrap_or_else(|| v.to_ascii_lowercase()) == wanted)
         })
     };
     Ok(d.shapes.iter().enumerate().filter(|(_, (n, _))| SHAPES.contains(&n.tag_name().name()) && has(*n)).map(|(i, _)| i).collect())
@@ -755,7 +757,8 @@ pub fn mark(bytes: &[u8], shapes: &[usize], role: Option<ColorRole>) -> Result<V
             None => {
                 let Some(old) = old else { continue };
                 let color = d.colors.get(&old).cloned().unwrap_or_else(|| Palette::light(USUAL_ACCENT).color(old).to_owned());
-                let own: Vec<&str> = ["fill", "stroke"].into_iter().filter(|p| d.own(node, p).is_some_and(|v| v.eq_ignore_ascii_case("currentColor"))).collect();
+                let own: Vec<&str> =
+                    ["fill", "stroke"].into_iter().filter(|p| d.own(node, p).is_some_and(|v| v.eq_ignore_ascii_case("currentColor"))).collect();
                 let set: Vec<(&str, &str)> = own.iter().map(|p| (*p, color.as_str())).collect();
                 edits.extend(tag_edits(&text, node, Some(None), &set));
                 new_classes.insert(index, None);
@@ -861,18 +864,19 @@ fn finish(text: &str, mut edits: Vec<Edit>, compressed: bool) -> Result<Vec<u8>>
 fn tag_edits(text: &str, node: Node, class: Option<Option<ColorRole>>, set: &[(&str, &str)]) -> Vec<Edit> {
     let mut edits = Vec::new();
     let mut added = String::new();
-    let mut attribute = |name: &str, value: Option<String>, added: &mut String| match (node.attributes().find(|a| a.name() == name && a.namespace().is_none()), value) {
-        (Some(a), Some(v)) => edits.push((a.range_value(), escape(&v))),
-        (Some(a), None) => {
-            let mut start = a.range().start;
-            while start > 0 && text.as_bytes()[start - 1].is_ascii_whitespace() {
-                start -= 1;
+    let mut attribute =
+        |name: &str, value: Option<String>, added: &mut String| match (node.attributes().find(|a| a.name() == name && a.namespace().is_none()), value) {
+            (Some(a), Some(v)) => edits.push((a.range_value(), escape(&v))),
+            (Some(a), None) => {
+                let mut start = a.range().start;
+                while start > 0 && text.as_bytes()[start - 1].is_ascii_whitespace() {
+                    start -= 1;
+                }
+                edits.push((start..a.range().end, String::new()));
             }
-            edits.push((start..a.range().end, String::new()));
-        }
-        (None, Some(v)) => added.push_str(&format!(" {name}=\"{}\"", escape(&v))),
-        (None, None) => {}
-    };
+            (None, Some(v)) => added.push_str(&format!(" {name}=\"{}\"", escape(&v))),
+            (None, None) => {}
+        };
     if let Some(role) = class {
         let mut classes: Vec<&str> = node.attribute("class").unwrap_or("").split_whitespace().filter(|c| !c.starts_with(PREFIX)).collect();
         if let Some(role) = role {
@@ -959,7 +963,11 @@ fn sheet_edits(d: &Drawing, colors: &BTreeMap<ColorRole, String>) -> Vec<Edit> {
 /// The whitespace the root's children start their lines with.
 fn indent_of_children(root: Node) -> String {
     let first = root.first_child().and_then(|n| n.text()).unwrap_or("");
-    if first.trim().is_empty() && first.contains('\n') { first.rsplit('\n').next().unwrap_or("").to_owned() } else { "  ".to_owned() }
+    if first.trim().is_empty() && first.contains('\n') {
+        first.rsplit('\n').next().unwrap_or("").to_owned()
+    } else {
+        "  ".to_owned()
+    }
 }
 
 fn escape_text(css: &str) -> String {

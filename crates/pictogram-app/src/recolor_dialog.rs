@@ -1,6 +1,10 @@
 //! Choosing which colors of an icon follow the accent, with every accent shown.
 
-use std::{cell::{Cell, RefCell}, collections::HashSet, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashSet,
+    rc::Rc,
+};
 
 use adw::prelude::*;
 use gtk::{cairo, glib};
@@ -266,14 +270,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(Acc
         colors_group.add(&swatches);
     }
 
-    let right = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(18)
-        .margin_top(6)
-        .margin_bottom(18)
-        .margin_start(18)
-        .margin_end(18)
-        .build();
+    let right = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).margin_top(6).margin_bottom(18).margin_start(18).margin_end(18).build();
     right.append(&method_group);
     right.append(&note);
     right.append(&range_box);
@@ -383,7 +380,8 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(Acc
     header.pack_end(&done);
     let view = adw::ToolbarView::builder().content(&gtk::ScrolledWindow::builder().child(&body).build()).build();
     view.add_top_bar(&header);
-    let dialog = adw::Dialog::builder().title("Accent Color").content_width(1040).content_height(640).width_request(340).height_request(300).child(&view).build();
+    let dialog =
+        adw::Dialog::builder().title("Accent Color").content_width(1040).content_height(640).width_request(340).height_request(300).child(&view).build();
     let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 860sp").expect("a fixed condition"));
     narrow.add_setter(&body, "orientation", Some(&gtk::Orientation::Vertical.to_value()));
     dialog.add_breakpoint(narrow);
@@ -420,11 +418,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(Acc
 
 /// A range that takes in a color and what is close to it.
 fn around(hue: f64, saturation: f64) -> HueRange {
-    HueRange {
-        from: (hue - 20.0).rem_euclid(360.0).round(),
-        to: (hue + 20.0).rem_euclid(360.0).round(),
-        saturation: (saturation * 0.7).clamp(0.1, 0.5),
-    }
+    HueRange { from: (hue - 20.0).rem_euclid(360.0).round(), to: (hue + 20.0).rem_euclid(360.0).round(), saturation: (saturation * 0.7).clamp(0.1, 0.5) }
 }
 
 /// The range, widened on its nearer side until it takes in the color.

@@ -177,7 +177,8 @@ impl CursorDetails {
         let controls = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
         controls.append(&buttons);
         controls.append(&imp.hint);
-        for row in [imp.hotspot.upcast_ref::<gtk::Widget>(), imp.nominal.upcast_ref(), imp.delay.upcast_ref(), imp.frames.upcast_ref(), imp.sizes.upcast_ref()] {
+        for row in [imp.hotspot.upcast_ref::<gtk::Widget>(), imp.nominal.upcast_ref(), imp.delay.upcast_ref(), imp.frames.upcast_ref(), imp.sizes.upcast_ref()]
+        {
             imp.drawing.add(row);
         }
         imp.names.add(&imp.name_list);
@@ -194,14 +195,8 @@ impl CursorDetails {
         );
         imp.names.set_header_suffix(Some(&suffix));
 
-        let page = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(18)
-            .margin_top(18)
-            .margin_bottom(18)
-            .margin_start(18)
-            .margin_end(18)
-            .build();
+        let page =
+            gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).margin_top(18).margin_bottom(18).margin_start(18).margin_end(18).build();
         page.append(&imp.halves);
         page.append(&heading);
         page.append(&controls);
@@ -274,7 +269,9 @@ impl CursorDetails {
         imp.hint.set_label(&match (&entry.problem, entry.in_pack, entry.has_svg) {
             (Some(problem), _, _) => format!("This cursor can’t be read: {problem}"),
             (None, false, _) => "Add an SVG, or drop one or more above. Several make a moving cursor, in the order of their names".to_owned(),
-            (None, true, false) => "Only pictures are there, no SVGs. Click the preview to move the hotspot, or replace it with SVGs to change the rest".to_owned(),
+            (None, true, false) => {
+                "Only pictures are there, no SVGs. Click the preview to move the hotspot, or replace it with SVGs to change the rest".to_owned()
+            }
             (None, true, true) => "Click the preview to move the hotspot, or drop SVGs on it".to_owned(),
         });
 
@@ -408,5 +405,9 @@ fn name_menu(name: &str, is_own: bool) -> gtk::MenuButton {
 
 /// A number without “.0” when it is whole.
 fn number(n: f64) -> String {
-    if n.fract().abs() < 1e-9 { format!("{}", n as i64) } else { format!("{n:.1}") }
+    if n.fract().abs() < 1e-9 {
+        format!("{}", n as i64)
+    } else {
+        format!("{n:.1}")
+    }
 }

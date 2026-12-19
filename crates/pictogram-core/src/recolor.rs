@@ -138,14 +138,7 @@ pub fn matching_colors(svg: &str, rule: AccentRule) -> Vec<String> {
 /// The shades a folder is drawn in. The first two are the accent itself; the
 /// rest are one of those, mixed with white.
 pub(crate) fn shades(main: &str, light: &str) -> [String; 6] {
-    [
-        main.to_owned(),
-        light.to_owned(),
-        with_white(main, 0.165),
-        with_white(light, 0.15),
-        with_white(light, 0.20),
-        with_white(light, 0.23),
-    ]
+    [main.to_owned(), light.to_owned(), with_white(main, 0.165), with_white(light, 0.15), with_white(light, 0.20), with_white(light, 0.23)]
 }
 
 /// The blues of the original Adwaita folder, in the order of `shades`.
@@ -290,12 +283,8 @@ fn visibility(svg: &str) -> HashMap<String, f64> {
     let Ok(doc) = roxmltree::Document::parse_with_options(svg, options) else { return HashMap::new() };
     let mut gradients: HashMap<&str, (Vec<String>, &str)> = HashMap::new();
     for g in doc.descendants().filter(|n| matches!(n.tag_name().name(), "linearGradient" | "radialGradient")) {
-        let stops = g
-            .children()
-            .filter(|n| n.tag_name().name() == "stop")
-            .filter_map(|n| property(n, "stop-color"))
-            .filter_map(|c| whole_hex(c.trim()))
-            .collect();
+        let stops =
+            g.children().filter(|n| n.tag_name().name() == "stop").filter_map(|n| property(n, "stop-color")).filter_map(|c| whole_hex(c.trim())).collect();
         let parent = g.attribute(("http://www.w3.org/1999/xlink", "href")).unwrap_or("").trim_start_matches('#');
         gradients.insert(g.attribute("id").unwrap_or(""), (stops, parent));
     }
@@ -305,9 +294,7 @@ fn visibility(svg: &str) -> HashMap<String, f64> {
 }
 
 fn look(node: roxmltree::Node, inherited: f64, gradients: &HashMap<&str, (Vec<String>, &str)>, seen: &mut HashMap<String, f64>) {
-    if !node.is_element()
-        || matches!(node.tag_name().name(), "defs" | "style" | "metadata" | "title" | "desc" | "linearGradient" | "radialGradient")
-    {
+    if !node.is_element() || matches!(node.tag_name().name(), "defs" | "style" | "metadata" | "title" | "desc" | "linearGradient" | "radialGradient") {
         return;
     }
     let number = |name: &str| property(node, name).and_then(|v| v.trim().parse::<f64>().ok()).unwrap_or(1.0).min(1.0);
@@ -465,14 +452,24 @@ pub fn hue_and_saturation(hex: &str) -> (f64, f64) {
     let (sum, span) = (max + min, max - min);
     let saturation = if sum / 2.0 <= 0.5 { span / sum } else { span / (2.0 - sum) };
     let (rc, gc, bc) = ((max - r) / span, (max - g) / span, (max - b) / span);
-    let sixth = if r == max { bc - gc } else if g == max { 2.0 + rc - bc } else { 4.0 + gc - rc };
+    let sixth = if r == max {
+        bc - gc
+    } else if g == max {
+        2.0 + rc - bc
+    } else {
+        4.0 + gc - rc
+    };
     ((sixth / 6.0).rem_euclid(1.0) * 360.0, saturation)
 }
 
 fn oklab(hex: &str) -> [f64; 3] {
     let [r, g, b] = rgb(hex).map(|c| {
         let c = f64::from(c) / 255.0;
-        if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
     });
     let third = 1.0 / 3.0;
     let l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b).powf(third);

@@ -326,7 +326,12 @@ mod tests {
     #[test]
     fn every_kind_of_archive_opens() {
         let dir = tempfile::tempdir().unwrap();
-        let plain = tar(&[E::File("Mini/index.theme", INDEX), E::File("Mini/apps/a.svg", "a"), E::Link("Mini/apps/b.svg", "a.svg"), E::Hard("Mini/apps/c.svg", "Mini/apps/a.svg")]);
+        let plain = tar(&[
+            E::File("Mini/index.theme", INDEX),
+            E::File("Mini/apps/a.svg", "a"),
+            E::Link("Mini/apps/b.svg", "a.svg"),
+            E::Hard("Mini/apps/c.svg", "Mini/apps/a.svg"),
+        ]);
         let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
         gz.write_all(&plain).unwrap();
         let mut xz = liblzma::write::XzEncoder::new(Vec::new(), 1);
@@ -354,22 +359,26 @@ mod tests {
     fn nothing_gets_out_of_the_folder() {
         let top = tempfile::tempdir().unwrap();
         let out = top.path().join("out");
-        let file = save(top.path(), "x.tar", &tar(&[
-            E::File("P/index.theme", INDEX),
-            E::File("../evil", "x"),
-            E::File("/tmp/pictogram-evil", "x"),
-            E::File("P/../../evil", "x"),
-            E::Link("P/abs", "/etc"),
-            E::Link("P/up", "../.."),
-            E::Hard("P/passwd", "../../../../../../etc/passwd"),
-            // Each looks fine by itself, but the second leads out by way of the first.
-            E::Link("P/d/one", ".."),
-            E::Link("P/d/two", "one/../.."),
-            E::Link("P/d/two/evil", "x"),
-            // A file by way of a link that comes first.
-            E::Link("P/s", "d"),
-            E::File("P/s/inside", "x"),
-        ]));
+        let file = save(
+            top.path(),
+            "x.tar",
+            &tar(&[
+                E::File("P/index.theme", INDEX),
+                E::File("../evil", "x"),
+                E::File("/tmp/pictogram-evil", "x"),
+                E::File("P/../../evil", "x"),
+                E::Link("P/abs", "/etc"),
+                E::Link("P/up", "../.."),
+                E::Hard("P/passwd", "../../../../../../etc/passwd"),
+                // Each looks fine by itself, but the second leads out by way of the first.
+                E::Link("P/d/one", ".."),
+                E::Link("P/d/two", "one/../.."),
+                E::Link("P/d/two/evil", "x"),
+                // A file by way of a link that comes first.
+                E::Link("P/s", "d"),
+                E::File("P/s/inside", "x"),
+            ]),
+        );
         let done = unpack(&file, &out).unwrap();
         assert_eq!(done.skipped, 8);
         assert_eq!(names(top.path()), ["out", "x.tar"]);
@@ -383,7 +392,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let dark = INDEX.replace("Mini", "Mini-dark");
         let cursors = "[Icon Theme]\nName=Cursors\n";
-        let file = save(dir.path(), "My Pack.tar", &tar(&[E::File("b/index.theme", &dark), E::File("a/index.theme", INDEX), E::File("c/index.theme", cursors)]));
+        let file =
+            save(dir.path(), "My Pack.tar", &tar(&[E::File("b/index.theme", &dark), E::File("a/index.theme", INDEX), E::File("c/index.theme", cursors)]));
         let first = unpack(&file, dir.path()).unwrap();
         assert_eq!(first.packs.iter().map(|p| &*p.0).collect::<Vec<_>>(), ["Mini", "Mini-dark"]);
         assert_eq!(first.folder, dir.path().join("My Pack"));

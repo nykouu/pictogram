@@ -16,3 +16,31 @@ gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
 librsvg = { version = "2.63", default-features = false }
 cairo-rs = { version = "0.22", features = ["png"] }
 async-channel = "2"
+
+[package.metadata.deb]
+name = "pictogram"
+maintainer = "nykouu <nykouu@users.noreply.github.com>"
+copyright = "2026 nykouu"
+license-file = ["../../LICENSE", "0"]
+extended-description = """\
+Pictogram opens a Linux icon theme, or starts a new one, and shows every icon \
+in it with its light and dark versions side by side, next to the installed \
+apps that still need one. It replaces and builds icons, makes accent-colored \
+versions, marks shapes that take the desktop's colors, edits cursors and \
+exports installable themes. The pictogram command does the same from a terminal."""
+section = "graphics"
+priority = "optional"
+depends = "$auto, libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), hicolor-icon-theme"
+# (pictogram is the command-line program; packaging/deb/build.sh builds it first)
+assets = [
+    ["target/release/pictogram-gtk", "usr/bin/", "755"],
+    ["target/release/pictogram", "usr/bin/", "755"],
+    ["../../data/io.github.nykouu.Pictogram.desktop", "usr/share/applications/", "644"],
+    ["../../data/io.github.nykouu.Pictogram.metainfo.xml", "usr/share/metainfo/", "644"],
+    ["../../data/icons/io.github.nykouu.Pictogram.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["../../data/icons/hicolor/64x64/apps/io.github.nykouu.Pictogram.png", "usr/share/icons/hicolor/64x64/apps/", "644"],
+    ["../../data/icons/hicolor/128x128/apps/io.github.nykouu.Pictogram.png", "usr/share/icons/hicolor/128x128/apps/", "644"],
+    ["../../data/icons/hicolor/256x256/apps/io.github.nykouu.Pictogram.png", "usr/share/icons/hicolor/256x256/apps/", "644"],
+    ["../../data/icons/hicolor/512x512/apps/io.github.nykouu.Pictogram.png", "usr/share/icons/hicolor/512x512/apps/", "644"],
+    ["../../README.md", "usr/share/doc/pictogram/", "644"],
+]

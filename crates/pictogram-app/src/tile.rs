@@ -37,9 +37,7 @@ mod imp {
 
     impl Default for Tile {
         fn default() -> Self {
-            let label = |class: &str| {
-                gtk::Label::builder().ellipsize(pango::EllipsizeMode::End).css_classes([class]).max_width_chars(1).hexpand(true).build()
-            };
+            let label = |class: &str| gtk::Label::builder().ellipsize(pango::EllipsizeMode::End).css_classes([class]).max_width_chars(1).hexpand(true).build();
             Self {
                 halves: gtk::Box::builder().homogeneous(true).css_classes(["halves"]).build(),
                 light: gtk::Overlay::builder().css_classes(["light-side"]).build(),
@@ -83,14 +81,8 @@ mod imp {
             self.light.add_overlay(&self.current);
             self.dark.add_overlay(&self.empty);
             self.light.add_overlay(&self.dot);
-            let text = gtk::Box::builder()
-                .orientation(gtk::Orientation::Vertical)
-                .spacing(2)
-                .margin_top(9)
-                .margin_bottom(10)
-                .margin_start(8)
-                .margin_end(8)
-                .build();
+            let text =
+                gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).margin_top(9).margin_bottom(10).margin_start(8).margin_end(8).build();
             self.subtitle.add_css_class("dim-label");
             self.subtitle.add_css_class("numeric");
             text.append(&self.title);

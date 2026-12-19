@@ -211,8 +211,7 @@ pub fn build(pack: &Pack, apps: &InstalledApps) -> Vec<Entry> {
     let built = pack.built();
     let is_unsaved = |view: &pictogram_core::View, id: &IconId| view.path(id).is_some_and(|p| unsaved.contains(p));
     let mut groups: HashMap<(Category, String), Vec<(u32, Drawing)>> = HashMap::new();
-    let dirs: HashMap<String, _> =
-        pack.index().directories().into_iter().map(|d| (d.to_owned(), pack.index().dir_info(d))).collect();
+    let dirs: HashMap<String, _> = pack.index().directories().into_iter().map(|d| (d.to_owned(), pack.index().dir_info(d))).collect();
     let mut covered: HashSet<(Category, String)> = HashSet::new();
     for drawing in pack.drawings() {
         let info = &dirs[&drawing.id.dir];

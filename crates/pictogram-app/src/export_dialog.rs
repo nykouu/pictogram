@@ -1,10 +1,13 @@
 //! Turning the pack into themes that a desktop can use.
 
-use std::{path::{Path, PathBuf}, rc::Rc};
+use std::{
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 
+use crate::sandbox::{self, short_path};
 use adw::prelude::*;
 use gtk::{gio, glib};
-use crate::sandbox::{self, short_path};
 use pictogram_core::{find_accent, installed_at, ExportOptions, ExportReport, Pack};
 
 const PLACES: [(&str, &str); 3] = [
@@ -261,10 +264,8 @@ pub fn show(parent: &impl IsA<gtk::Widget>, pack: Pack, done: impl Fn(&str) + 's
     color_group.add(&live);
     live.set_visible(accents.iter().any(|a| find_accent(a).is_some()));
     let has_cursors = !pack.cursors().is_empty();
-    let cursors = adw::SwitchRow::builder()
-        .title("Also as a Cursor Theme")
-        .subtitle("A theme of only the cursors, for choosing them apart from the icons")
-        .build();
+    let cursors =
+        adw::SwitchRow::builder().title("Also as a Cursor Theme").subtitle("A theme of only the cursors, for choosing them apart from the icons").build();
     let cursor_group = adw::PreferencesGroup::builder().title("Cursors").visible(has_cursors).build();
     cursor_group.add(&cursors);
     let place = adw::ComboRow::builder().title("Export As").model(&gtk::StringList::new(&PLACES.map(|(t, _)| t))).build();
@@ -273,14 +274,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, pack: Pack, done: impl Fn(&str) + 's
     let note = gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["dim-label", "caption"]).build();
     let problem = gtk::Label::builder().wrap(true).xalign(0.0).visible(false).css_classes(["error"]).build();
 
-    let page = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(18)
-        .margin_top(6)
-        .margin_bottom(24)
-        .margin_start(18)
-        .margin_end(18)
-        .build();
+    let page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).margin_top(6).margin_bottom(24).margin_start(18).margin_end(18).build();
     page.append(&problem);
     page.append(&name_group);
     page.append(&color_group);

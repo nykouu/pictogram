@@ -1,6 +1,9 @@
 mod common;
 
-use std::{fs, os::unix::fs::{symlink, PermissionsExt}};
+use std::{
+    fs,
+    os::unix::fs::{symlink, PermissionsExt},
+};
 
 use common::*;
 use pictogram_core::*;
@@ -433,7 +436,9 @@ fn archives_hold_the_same_as_folders() {
     let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     tar::Archive::new(flate2::read::GzDecoder::new(fs::File::open(&file).unwrap())).unpack(a.path()).unwrap();
     pack.export(b.path(), &named("X")).unwrap();
-    let names = |d: &std::path::Path| snapshot(d).into_iter().map(|(k, v)| (k, v.split_once('{').map_or(v.clone(), |(_, r)| r.split_once('}').unwrap().1.to_owned()))).collect::<Vec<_>>();
+    let names = |d: &std::path::Path| {
+        snapshot(d).into_iter().map(|(k, v)| (k, v.split_once('{').map_or(v.clone(), |(_, r)| r.split_once('}').unwrap().1.to_owned()))).collect::<Vec<_>>()
+    };
     assert_eq!(names(&a.path().join("X")), names(&b.path().join("X")));
     assert!(a.path().join("X-teal-dark/index.theme").exists());
 }
@@ -464,8 +469,18 @@ fn a_pack_can_start_from_nothing() {
     let report = pack.export(out.path(), &ExportOptions { accent: Some("red".into()), live_accent: true, ..named("Mine") }).unwrap();
     assert_eq!(report.live, 1);
     let files: Vec<_> = snapshot(out.path()).into_keys().collect();
-    assert_eq!(files, [
-        "Mine-dark/apps/scalable/built.svg", "Mine-dark/apps/scalable/new.svg", "Mine-dark/apps/scalable/other.svg", "Mine-dark/index.theme",
-        "Mine/apps/scalable/built.svg", "Mine/apps/scalable/new.svg", "Mine/apps/scalable/other.svg", "Mine/index.theme", "Mine/places/scalable/folder.svg",
-    ]);
+    assert_eq!(
+        files,
+        [
+            "Mine-dark/apps/scalable/built.svg",
+            "Mine-dark/apps/scalable/new.svg",
+            "Mine-dark/apps/scalable/other.svg",
+            "Mine-dark/index.theme",
+            "Mine/apps/scalable/built.svg",
+            "Mine/apps/scalable/new.svg",
+            "Mine/apps/scalable/other.svg",
+            "Mine/index.theme",
+            "Mine/places/scalable/folder.svg",
+        ]
+    );
 }

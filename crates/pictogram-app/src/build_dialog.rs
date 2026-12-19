@@ -1,6 +1,9 @@
 //! Building an icon from a background and a logo, in light and dark at once.
 
-use std::{cell::{Cell, RefCell}, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use adw::prelude::*;
 use gtk::{cairo, gdk, gio, glib};
@@ -67,7 +70,11 @@ struct State {
 
 impl State {
     fn side(&self) -> BuildSide {
-        if self.on_dark.get() { self.dark.borrow().clone() } else { self.recipe.borrow().light.clone() }
+        if self.on_dark.get() {
+            self.dark.borrow().clone()
+        } else {
+            self.recipe.borrow().light.clone()
+        }
     }
 
     fn change_side(self: &Rc<Self>, change: impl FnOnce(&mut BuildSide)) {
@@ -303,11 +310,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
     // ---- Controls
     let problem = gtk::Label::builder().wrap(true).xalign(0.0).visible(false).css_classes(["error"]).build();
     let name = adw::EntryRow::builder().title("Icon Name").build();
-    let logo_row = adw::ActionRow::builder()
-        .title("Logo")
-        .subtitle(if logo.is_some() { "Kept from last time" } else { "None yet" })
-        .subtitle_lines(1)
-        .build();
+    let logo_row = adw::ActionRow::builder().title("Logo").subtitle(if logo.is_some() { "Kept from last time" } else { "None yet" }).subtitle_lines(1).build();
     let choose = gtk::Button::builder().label("Choose…").valign(gtk::Align::Center).build();
     logo_row.add_suffix(&choose);
     logo_row.set_activatable_widget(Some(&choose));
@@ -350,12 +353,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
     let own_image = IconImage::new(48);
     let own_tile = gtk::Overlay::builder().child(&own_image).build();
     own_tile.add_overlay(
-        &gtk::Image::builder()
-            .icon_name("color-select-symbolic")
-            .halign(gtk::Align::Center)
-            .valign(gtk::Align::Center)
-            .css_classes(["own-colors"])
-            .build(),
+        &gtk::Image::builder().icon_name("color-select-symbolic").halign(gtk::Align::Center).valign(gtk::Align::Center).css_classes(["own-colors"]).build(),
     );
     choice("Your Own Colors", own_tile.upcast_ref());
 
@@ -415,14 +413,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
     place_box.append(&place_header);
     place_box.append(&rows_card);
 
-    let right = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(18)
-        .margin_top(6)
-        .margin_bottom(18)
-        .margin_start(18)
-        .margin_end(18)
-        .build();
+    let right = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).margin_top(6).margin_bottom(18).margin_start(18).margin_end(18).build();
     if edited_since {
         right.append(
             &gtk::Label::builder()

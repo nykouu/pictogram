@@ -59,13 +59,10 @@ impl View {
             Role::Links => true,
             Role::Dark => variant.dark,
             Role::Accent { color, dark } => {
-                Some(color) == variant.accent.as_ref()
-                    && *dark == variant.dark
-                    && (target == Some("places/scalable") || variant.accent_apps)
+                Some(color) == variant.accent.as_ref() && *dark == variant.dark && (target == Some("places/scalable") || variant.accent_apps)
             }
         };
-        let dark_dirs: Vec<&str> =
-            layout.layers.iter().filter(|l| l.role == Role::Dark).filter_map(|l| l.target.as_deref()).collect();
+        let dark_dirs: Vec<&str> = layout.layers.iter().filter(|l| l.role == Role::Dark).filter_map(|l| l.target.as_deref()).collect();
         let dirs = index.directories();
         let mut entries = BTreeMap::new();
         // Later layers win, as they do when an installer copies them in turn.

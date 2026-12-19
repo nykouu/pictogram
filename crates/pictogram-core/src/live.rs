@@ -21,8 +21,7 @@ use crate::{
 const SHEET: &str = "current-color-scheme";
 const SHAPES: [&str; 8] = ["use", "path", "rect", "circle", "ellipse", "polygon", "polyline", "line"];
 /// Things drawn elsewhere, or not at all.
-const NOT_DRAWN: [&str; 10] =
-    ["defs", "clipPath", "mask", "symbol", "pattern", "marker", "style", "metadata", "linearGradient", "radialGradient"];
+const NOT_DRAWN: [&str; 10] = ["defs", "clipPath", "mask", "symbol", "pattern", "marker", "style", "metadata", "linearGradient", "radialGradient"];
 /// What applies to a shape as a whole rather than to its fill.
 const OUTER: [&str; 6] = ["transform", "opacity", "filter", "mask", "clip-path", "mix-blend-mode"];
 
@@ -42,10 +41,7 @@ pub(crate) fn make_live(svg: &str, accent: &Accent) -> Option<String> {
     }
     let root = doc.root_element();
     let start = root.first_child()?.range().start;
-    let head = format!(
-        "<defs><style type=\"text/css\" id=\"{SHEET}\">.ColorScheme-Accent {{ color:{}; }}</style>{}</defs>",
-        accent.main, live.gradients
-    );
+    let head = format!("<defs><style type=\"text/css\" id=\"{SHEET}\">.ColorScheme-Accent {{ color:{}; }}</style>{}</defs>", accent.main, live.gradients);
     let mut out = String::with_capacity(svg.len() * 2);
     out.push_str(&svg[..start]);
     out.push_str(&head);
@@ -316,7 +312,10 @@ mod tests {
     fn what_cannot_be_taken_apart_is_left_alone() {
         assert!(live("<path fill=\"#123456\" d=\"M0 0\"/>").is_none(), "no accent in it");
         assert!(live("<style>g path { fill: #3a87e5 }</style><path d=\"M0 0\"/>").is_none());
-        assert!(live("<linearGradient id=\"g\"><stop stop-color=\"#3a87e5\"/><stop stop-color=\"#ff0000\"/></linearGradient><path fill=\"url(#g)\" d=\"M0 0\"/>").is_none());
+        assert!(live(
+            "<linearGradient id=\"g\"><stop stop-color=\"#3a87e5\"/><stop stop-color=\"#ff0000\"/></linearGradient><path fill=\"url(#g)\" d=\"M0 0\"/>"
+        )
+        .is_none());
         assert!(live("<use href=\"#a\" fill=\"#3a87e5\"/>").is_none(), "it shows nothing");
         assert!(live("<path id=\"a\" fill=\"#3a87e5\" d=\"M0 0\"/><use href=\"#a\"/>").is_none(), "the id is needed");
         assert!(live("<defs><path id=\"a\" d=\"M0 0\"/></defs><use href=\"#a\" fill=\"#3a87e5\"/>").unwrap().contains("<use href=\"#a\" class="));

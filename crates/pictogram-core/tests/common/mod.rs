@@ -18,7 +18,8 @@ pub fn link(root: &Path, path: &str, target: &str) {
     symlink(target, p).unwrap();
 }
 
-pub const INDEX: &str = "[Icon Theme]\nName=Mini\nInherits=hicolor\nDirectories=apps/scalable,places/scalable\n\n[apps/scalable]\nSize=64\n\n[places/scalable]\nSize=64\n";
+pub const INDEX: &str =
+    "[Icon Theme]\nName=Mini\nInherits=hicolor\nDirectories=apps/scalable,places/scalable\n\n[apps/scalable]\nSize=64\n\n[places/scalable]\nSize=64\n";
 
 /// A small pack laid out like Adwair's source repo.
 pub fn source_pack(root: &Path) {

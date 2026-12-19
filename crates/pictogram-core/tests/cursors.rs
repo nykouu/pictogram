@@ -7,9 +7,7 @@ use pictogram_core::*;
 
 /// A 32 by 32 arrow-ish drawing, with a mark that tells frames apart.
 fn arrow(mark: u8) -> CursorPicture {
-    let svg = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"32\"><path d=\"M4 4v20l6-6h10z\" fill=\"#{mark:02x}0000\"/></svg>"
-    );
+    let svg = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"32\"><path d=\"M4 4v20l6-6h10z\" fill=\"#{mark:02x}0000\"/></svg>");
     CursorPicture::Svg(svg.into_bytes().into())
 }
 
@@ -23,7 +21,14 @@ fn files(root: &std::path::Path) -> Vec<String> {
 
 /// Every file with what it holds, without the times `snapshot` keeps.
 fn contents(root: &std::path::Path) -> Vec<(String, Vec<u8>)> {
-    snapshot(root).into_keys().map(|k| { let p = root.join(&k); let v = fs::read_link(&p).map(|l| l.into_os_string().into_encoded_bytes()).unwrap_or_else(|_| fs::read(&p).unwrap()); (k, v) }).collect()
+    snapshot(root)
+        .into_keys()
+        .map(|k| {
+            let p = root.join(&k);
+            let v = fs::read_link(&p).map(|l| l.into_os_string().into_encoded_bytes()).unwrap_or_else(|_| fs::read(&p).unwrap());
+            (k, v)
+        })
+        .collect()
 }
 
 #[test]
@@ -36,20 +41,23 @@ fn a_new_cursor_is_written_in_both_forms() {
     pack.set_cursor("wait", &drawing(&[1, 2, 3])).unwrap();
     pack.save().unwrap();
     let root = pack.root().to_owned();
-    assert_eq!(files(&root), [
-        "pictogram.toml",
-        "src/cursors/default",
-        "src/cursors/left_ptr -> default",
-        "src/cursors/wait",
-        "src/cursors_scalable/default/default.svg",
-        "src/cursors_scalable/default/metadata.json",
-        "src/cursors_scalable/left_ptr -> default",
-        "src/cursors_scalable/wait/metadata.json",
-        "src/cursors_scalable/wait/wait_000.svg",
-        "src/cursors_scalable/wait/wait_001.svg",
-        "src/cursors_scalable/wait/wait_002.svg",
-        "src/index.theme",
-    ]);
+    assert_eq!(
+        files(&root),
+        [
+            "pictogram.toml",
+            "src/cursors/default",
+            "src/cursors/left_ptr -> default",
+            "src/cursors/wait",
+            "src/cursors_scalable/default/default.svg",
+            "src/cursors_scalable/default/metadata.json",
+            "src/cursors_scalable/left_ptr -> default",
+            "src/cursors_scalable/wait/metadata.json",
+            "src/cursors_scalable/wait/wait_000.svg",
+            "src/cursors_scalable/wait/wait_001.svg",
+            "src/cursors_scalable/wait/wait_002.svg",
+            "src/index.theme",
+        ]
+    );
     assert_eq!(
         fs::read_to_string(root.join("src/cursors_scalable/default/metadata.json")).unwrap(),
         "[\n  {\"filename\": \"default.svg\", \"hotspot_x\": 4, \"hotspot_y\": 4, \"nominal_size\": 32}\n]\n"
@@ -111,7 +119,12 @@ fn a_hotspot_moves_in_every_size() {
     let mut x = Pack::open(other.path()).unwrap();
     assert_eq!(x.cursor_drawing("default").unwrap().hotspot, (12.0, 12.0));
     assert_eq!(x.cursor_sizes(), [24, 30, 36, 48, 60, 72, 96], "every size is still there");
-    assert!(x.set_cursor("default", &CursorDrawing { frames: vec![(CursorPicture::Pixels { width: 1, height: 1, rgba: Arc::from(&[0u8; 4][..]) }, 0)], ..drawing(&[1]) }).is_err());
+    assert!(x
+        .set_cursor(
+            "default",
+            &CursorDrawing { frames: vec![(CursorPicture::Pixels { width: 1, height: 1, rgba: Arc::from(&[0u8; 4][..]) }, 0)], ..drawing(&[1]) }
+        )
+        .is_err());
 }
 
 #[test]
@@ -164,7 +177,9 @@ fn cursors_are_exported_with_the_pack_and_on_their_own() {
     let options = ExportOptions { name: "P".into(), cursor_theme: true, ..Default::default() };
     pack.export(out.path(), &options).unwrap();
     let all = files(out.path());
-    for wanted in ["P/cursors/default", "P/cursors/left_ptr -> default", "P/cursors_scalable/default/metadata.json", "P-cursors/cursors/default", "P-cursors/index.theme"] {
+    for wanted in
+        ["P/cursors/default", "P/cursors/left_ptr -> default", "P/cursors_scalable/default/metadata.json", "P-cursors/cursors/default", "P-cursors/index.theme"]
+    {
         assert!(all.iter().any(|f| f == wanted), "{wanted} is not in {all:?}");
     }
     assert!(!all.iter().any(|f| f.starts_with("P-cursors/apps") || f.starts_with("P-dark/cursors")));
@@ -201,7 +216,8 @@ fn adwairs_cursors_open_and_redraw() {
 fn new_pictures_keep_the_hotspot_in_proportion() {
     let dir = tempfile::tempdir().unwrap();
     let mut pack = Pack::create(dir.path(), "P").unwrap();
-    let big = |w: u32| format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{w}\"><rect width=\"{w}\" height=\"{w}\"/></svg>").into_bytes();
+    let big =
+        |w: u32| format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{w}\"><rect width=\"{w}\" height=\"{w}\"/></svg>").into_bytes();
     let fresh = pack.cursor_from_svgs("text", vec![big(24)], None).unwrap();
     assert_eq!((fresh.nominal, fresh.hotspot, fresh.frames[0].1), (24.0, (0.0, 0.0), 0));
     pack.set_cursor("text", &CursorDrawing { hotspot: (12.0, 6.0), ..fresh }).unwrap();

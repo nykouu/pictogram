@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 nykouu -->
+<component type="desktop-application">
+  <id>io.github.nykouu.Pictogram</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Pictogram</name>
+  <summary>Edit icon packs</summary>
+  <developer id="io.github.nykouu">
+    <name>nykouu</name>
+  </developer>
+  <description>
+    <p>
+      Pictogram opens a Linux icon theme, or starts a new one, and shows every
+      icon in it with its light and dark versions side by side, next to the
+      apps installed on your computer that still need one.
+    </p>
+    <ul>
+      <li>Replace icons by dropping in an SVG, or edit them in your own SVG editor</li>
+      <li>Build app icons from a background and a logo</li>
+      <li>Make accent-colored versions of folders and apps, and follow Plasma's accent live</li>
+      <li>Mark shapes that take the desktop's colors, KDE's way, and preview them in any accent</li>
+      <li>Edit cursors: hotspots, animations, sizes and names</li>
+      <li>See what is missing: app icons, dark versions, cursors</li>
+      <li>Export installable themes, or a cursor theme of its own</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.nykouu.Pictogram.desktop</launchable>
+  <url type="homepage">https://github.com/nykouu/pictogram</url>
+  <url type="bugtracker">https://github.com/nykouu/pictogram/issues</url>
+  <provides>
+    <binary>pictogram-gtk</binary>
+    <binary>pictogram</binary>
+  </provides>
+  <categories>
+    <category>Graphics</category>
+  </categories>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-19">
+      <description>
+        <p>First release: icon packs and cursor themes, accent versions, icons built from a logo, and icons that follow the color scheme</p>
+      </description>
+    </release>
+  </releases>
+</component>

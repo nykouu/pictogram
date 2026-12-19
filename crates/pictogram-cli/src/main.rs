@@ -2,7 +2,9 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
-use pictogram_core::{AccentRule, ColorRole, STANDARD_CURSORS, Background, BuildSide, Drawing, HueRange, ExportOptions, IconId, LayoutKind, Pack, Recipe, Side, View};
+use pictogram_core::{
+    AccentRule, Background, BuildSide, ColorRole, Drawing, ExportOptions, HueRange, IconId, LayoutKind, Pack, Recipe, Side, View, STANDARD_CURSORS,
+};
 
 /// Inspect, edit and export Linux icon packs
 #[derive(Parser)]
@@ -311,7 +313,8 @@ fn main() -> Result<()> {
             let (id, _) = find(&pack, &icon)?;
             let scheme = pack.color_scheme(&id, side(dark))?;
             for shape in &scheme.shapes {
-                let paints: Vec<String> = [("fill", &shape.fill), ("stroke", &shape.stroke)].iter().filter_map(|(k, v)| Some(format!("{k} {}", v.as_ref()?))).collect();
+                let paints: Vec<String> =
+                    [("fill", &shape.fill), ("stroke", &shape.stroke)].iter().filter_map(|(k, v)| Some(format!("{k} {}", v.as_ref()?))).collect();
                 let role = shape.role.map_or(String::new(), |r| format!("[{}] ", r.name()));
                 let name = shape.name.as_deref().map_or(String::new(), |n| format!(" {n}"));
                 println!("{:>3}  {}{}{name}  {role}{}", shape.index, "  ".repeat(shape.depth), shape.tag, paints.join(", "));
@@ -367,7 +370,11 @@ fn main() -> Result<()> {
                 }
             } else {
                 for c in pack.cursors() {
-                    let kinds = match (c.has_svg, c.has_xcursor) { (true, true) => "svg+xcursor", (true, false) => "svg", _ => "xcursor" };
+                    let kinds = match (c.has_svg, c.has_xcursor) {
+                        (true, true) => "svg+xcursor",
+                        (true, false) => "svg",
+                        _ => "xcursor",
+                    };
                     println!("{}\t{kinds}\t{}", c.name, c.aliases.join(" "));
                 }
             }
@@ -377,7 +384,8 @@ fn main() -> Result<()> {
             let mut files = Vec::new();
             for path in svgs {
                 if path.is_dir() {
-                    let mut inside: Vec<_> = std::fs::read_dir(&path)?.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "svg")).collect();
+                    let mut inside: Vec<_> =
+                        std::fs::read_dir(&path)?.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "svg")).collect();
                     inside.sort();
                     files.extend(inside);
                 } else {
@@ -438,7 +446,11 @@ fn main() -> Result<()> {
 }
 
 fn side(dark: bool) -> Side {
-    if dark { Side::Dark } else { Side::Light }
+    if dark {
+        Side::Dark
+    } else {
+        Side::Light
+    }
 }
 
 fn find(pack: &Pack, name: &str) -> Result<(IconId, Drawing)> {
@@ -454,7 +466,13 @@ fn save(pack: &mut Pack) -> Result<()> {
 
 fn info(pack: &Pack) {
     println!("{}", pack.index().name());
-    println!("{}", match pack.layout().kind { LayoutKind::Theme => "finished theme", LayoutKind::Source => "source repo" });
+    println!(
+        "{}",
+        match pack.layout().kind {
+            LayoutKind::Theme => "finished theme",
+            LayoutKind::Source => "source repo",
+        }
+    );
     let drawings = pack.drawings();
     println!("\n{:<24}{:>9}{:>9}{:>9}", "folder", "drawings", "names", "dark");
     for dir in pack.used_dirs() {

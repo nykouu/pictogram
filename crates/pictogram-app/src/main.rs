@@ -22,6 +22,12 @@ use window::Window;
 const APP_ID: &str = "io.github.nykouu.Pictogram";
 
 fn main() -> glib::ExitCode {
+    // Answered before GTK starts, so it works without a display (packages are
+    // checked this way).
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        println!("pictogram-gtk {}", env!("CARGO_PKG_VERSION"));
+        return glib::ExitCode::SUCCESS;
+    }
     let app = adw::Application::builder().application_id(APP_ID).flags(gio::ApplicationFlags::HANDLES_OPEN).build();
     app.connect_startup(|app| {
         let css = gtk::CssProvider::new();

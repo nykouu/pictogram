@@ -8,7 +8,10 @@ use std::{collections::HashMap, ops::Range, sync::Arc};
 
 use roxmltree::{Document, Node, ParsingOptions};
 
-use crate::{recolor::{colors, luminance, replace_colors, spell_as_hex, whole_hex}, Error, Result};
+use crate::{
+    recolor::{colors, luminance, replace_colors, spell_as_hex, whole_hex},
+    Error, Result,
+};
 
 const SVG: &str = "http://www.w3.org/2000/svg";
 const XLINK: &str = "http://www.w3.org/1999/xlink";
@@ -126,11 +129,7 @@ impl Composer {
         let root = doc.root_element();
         let [x, y, w, h] = canvas(root).ok_or_else(|| Error::BadSvg("the background has no size".into()))?;
         let unit = w.min(h) / GRID;
-        let place = Place {
-            center: (x + w / 2.0 + recipe.x * unit, y + h / 2.0 + recipe.y * unit),
-            size: recipe.size * TILE * unit,
-            crop: recipe.crop,
-        };
+        let place = Place { center: (x + w / 2.0 + recipe.x * unit, y + h / 2.0 + recipe.y * unit), size: recipe.size * TILE * unit, crop: recipe.crop };
         let color = match &side.logo_color {
             Some(c) => Some(whole_hex(c).ok_or_else(|| Error::BadColor(c.clone()))?),
             None => None,
@@ -145,7 +144,9 @@ impl Composer {
 }
 
 fn is_plain(svg: &str) -> bool {
-    colors(svg).len() == 2 && svg.matches("<linearGradient").count() == 1 && svg.matches("<stop").count() == 2
+    colors(svg).len() == 2
+        && svg.matches("<linearGradient").count() == 1
+        && svg.matches("<stop").count() == 2
         && svg.matches("<rect").count() + svg.matches("<path").count() == 1
 }
 
@@ -376,7 +377,9 @@ fn clean_value(name: &str, value: &str, color: Option<&str>) -> String {
     if let Some(color) = color {
         let is_paint = matches!(name, "fill" | "stroke" | "stop-color" | "color" | "flood-color" | "lighting-color");
         let word = value.trim();
-        let stays = word.is_empty() || word.starts_with("url(") || matches!(word, "none" | "inherit" | "transparent" | "currentColor" | "context-fill" | "context-stroke");
+        let stays = word.is_empty()
+            || word.starts_with("url(")
+            || matches!(word, "none" | "inherit" | "transparent" | "currentColor" | "context-fill" | "context-stroke");
         if is_paint && !stays {
             return color.to_owned();
         }
@@ -425,7 +428,11 @@ fn clean_selector(selector: &str) -> String {
             named = true;
         }
     }
-    if named { out } else { format!("#{GROUP} {out}") }
+    if named {
+        out
+    } else {
+        format!("#{GROUP} {out}")
+    }
 }
 
 pub(crate) fn without_comments(css: &str) -> String {
@@ -495,7 +502,11 @@ fn number(n: f64) -> String {
     let digits = if n == 0.0 { 0 } else { (5 - n.abs().log10().floor() as i32).clamp(0, 12) };
     let text = format!("{n:.*}", digits as usize);
     let text = if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.') } else { &text };
-    if text == "-0" { "0".into() } else { text.to_owned() }
+    if text == "-0" {
+        "0".into()
+    } else {
+        text.to_owned()
+    }
 }
 
 fn escape(text: &str) -> String {
@@ -528,8 +539,14 @@ mod tests {
     fn names_in_the_logo_cannot_reach_the_background() {
         let icon = Composer::default().compose(&side(None), &recipe(), LOGO).unwrap();
         for wanted in [
-            "id=\"logo-g1\"", "class=\"logo-s0 logo-b\"", ".logo-s0 {fill:url(#logo-g1)}", "#pictogram-logo path, #logo-p > .logo-b {",
-            "xlink:href=\"#logo-p\"", "url(&quot;#logo-f&quot;)", "xmlns:x=\"http://example.com/x\"", "stroke=\"white\"",
+            "id=\"logo-g1\"",
+            "class=\"logo-s0 logo-b\"",
+            ".logo-s0 {fill:url(#logo-g1)}",
+            "#pictogram-logo path, #logo-p > .logo-b {",
+            "xlink:href=\"#logo-p\"",
+            "url(&quot;#logo-f&quot;)",
+            "xmlns:x=\"http://example.com/x\"",
+            "stroke=\"white\"",
             // 28 wide from a logo of 100, with its middle at 34, 31.
             "translate(20 24) scale(0.28)",
         ] {
@@ -555,10 +572,9 @@ mod tests {
         let logo = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><mask id="m" maskUnits="userSpaceOnUse" x="0"/>
             <rect width="100%" height="50%"/><linearGradient id="g" x2="100%"/><svg><rect width="100%"/></svg></svg>"##;
         let icon = Composer::default().compose(&side(None), &recipe(), logo).unwrap();
-        for wanted in [
-            "<mask y=\"-10\" width=\"240\" height=\"120\" id=\"logo-m\"", "<rect width=\"200\" height=\"50\"/>",
-            "x2=\"100%\"/><svg><rect width=\"100%\"/>",
-        ] {
+        for wanted in
+            ["<mask y=\"-10\" width=\"240\" height=\"120\" id=\"logo-m\"", "<rect width=\"200\" height=\"50\"/>", "x2=\"100%\"/><svg><rect width=\"100%\"/>"]
+        {
             assert!(icon.contains(wanted), "{wanted} is not in {icon}");
         }
     }

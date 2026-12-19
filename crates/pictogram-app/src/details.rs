@@ -148,12 +148,9 @@ impl Details {
             });
             widget.add_controller(drop);
         }
-        for (signal, dark, button) in [
-            ("choose", false, &imp.replace_light),
-            ("choose", true, &imp.replace_dark),
-            ("edit", false, &imp.edit_light),
-            ("edit", true, &imp.edit_dark),
-        ] {
+        for (signal, dark, button) in
+            [("choose", false, &imp.replace_light), ("choose", true, &imp.replace_dark), ("edit", false, &imp.edit_light), ("edit", true, &imp.edit_dark)]
+        {
             let this = self.downgrade();
             button.connect_clicked(move |_| {
                 if let Some(this) = this.upgrade() {
@@ -208,14 +205,8 @@ impl Details {
             }
         });
 
-        let page = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(18)
-            .margin_top(18)
-            .margin_bottom(18)
-            .margin_start(18)
-            .margin_end(18)
-            .build();
+        let page =
+            gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).margin_top(18).margin_bottom(18).margin_start(18).margin_end(18).build();
         page.append(&imp.halves);
         page.append(&heading);
         page.append(&buttons);
@@ -455,5 +446,9 @@ fn is_svg(source: &Source) -> bool {
 }
 
 fn side(dark: bool) -> Side {
-    if dark { Side::Dark } else { Side::Light }
+    if dark {
+        Side::Dark
+    } else {
+        Side::Light
+    }
 }

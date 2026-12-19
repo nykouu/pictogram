@@ -69,10 +69,7 @@ impl Tree {
         let prefix = if dir.is_empty() { String::new() } else { format!("{dir}/") };
         let start = prefix.clone();
         let len = prefix.len();
-        self.nodes
-            .range(start..)
-            .take_while(move |(path, _)| path.starts_with(&prefix))
-            .map(move |(path, node)| (&path[len..], node))
+        self.nodes.range(start..).take_while(move |(path, _)| path.starts_with(&prefix)).map(move |(path, node)| (&path[len..], node))
     }
 
     /// Files and links directly inside `dir`.

@@ -47,9 +47,17 @@ theme of their own.
 Choices that the icons can't show, such as which hues follow the accent, are kept
 in `pictogram.toml` in the pack's folder. Logos of built icons are in `pictogram/logos`.
 
-## Build
+## Installing
 
-Needs Rust, GTK 4.14 and libadwaita 1.5 or newer. On Arch and CachyOS:
+[Releases](https://github.com/nykouu/pictogram/releases) have packages for
+Arch, Ubuntu 24.04+, Debian 13+, Fedora 43+ and openSUSE Tumbleweed, and an
+AppImage for everything else. Ubuntu has two `.deb` files: the one ending in
+`~noble` is for Ubuntu 24.04 and Debian 13, the other for newer Ubuntu. `packaging/README.md` describes how they are
+made.
+
+## Building
+
+Needs Rust 1.92+, GTK 4.14+ and libadwaita 1.5+. On Arch and CachyOS:
 
 ```sh
 sudo pacman -S --needed base-devel rust gtk4 libadwaita libxml2
@@ -61,11 +69,8 @@ Run it from here:
 cargo run --release --bin pictogram-gtk -- ~/path/to/pack
 ```
 
-Or install it for the current user, with an entry in the app list:
-
-```sh
-scripts/install-local.sh
-```
+To add it to your app launcher, run `scripts/install-local.sh`; `--remove`
+undoes it.
 
 ## Command line
 
@@ -112,6 +117,8 @@ scripts/compare-with-installer.sh ~/Projects/Adwair
 - `crates/pictogram-core`: opens, edits, saves and exports packs. No interface code.
 - `crates/pictogram-cli`: the `pictogram` command.
 - `crates/pictogram-app`: the libadwaita app, `pictogram-gtk`.
+- `data`: the desktop entry, AppStream metadata and app icon.
+- `packaging`: packages for each system, and the scripts that make releases. See `packaging/README.md`.
 
 ## License
 

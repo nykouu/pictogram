@@ -1,6 +1,9 @@
 //! Drawing SVG cursors at a given size, the way Plasma's own converter does.
 
-use crate::{xcursor::{Image, MAX_SIDE}, Error, Result};
+use crate::{
+    xcursor::{Image, MAX_SIDE},
+    Error, Result,
+};
 
 pub(crate) struct Svg(resvg::usvg::Tree);
 
@@ -60,11 +63,16 @@ mod tests {
             let name = entry.file_name().into_string().unwrap();
             let meta: serde_json::Value = serde_json::from_slice(&std::fs::read(entry.path().join("metadata.json")).unwrap()).unwrap();
             let shipped = crate::xcursor::by_size(crate::xcursor::read(&std::fs::read(x_dir.join(&name)).unwrap()).unwrap());
-            let frames: Vec<_> = meta.as_array().unwrap().iter().map(|f| {
-                let svg = Svg::parse(&std::fs::read(entry.path().join(f["filename"].as_str().unwrap())).unwrap()).unwrap();
-                let n = |k: &str| f[k].as_f64().unwrap_or(0.0);
-                (svg, n("nominal_size"), (n("hotspot_x"), n("hotspot_y")), n("delay") as u32)
-            }).collect();
+            let frames: Vec<_> = meta
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|f| {
+                    let svg = Svg::parse(&std::fs::read(entry.path().join(f["filename"].as_str().unwrap())).unwrap()).unwrap();
+                    let n = |k: &str| f[k].as_f64().unwrap_or(0.0);
+                    (svg, n("nominal_size"), (n("hotspot_x"), n("hotspot_y")), n("delay") as u32)
+                })
+                .collect();
             for (size, theirs) in &shipped {
                 assert_eq!(theirs.len(), frames.len(), "{name} at {size}: frames");
                 for (frame, (svg, nominal, hotspot, delay)) in theirs.iter().zip(&frames) {
@@ -85,7 +93,10 @@ mod tests {
             }
             cursors += 1;
         }
-        println!("{cursors} cursors, {count} pictures, {hotspots_off} hotspots a pixel off, mean difference {:.3}, worst {worst:.3} of 255", total / f64::from(count));
+        println!(
+            "{cursors} cursors, {count} pictures, {hotspots_off} hotspots a pixel off, mean difference {:.3}, worst {worst:.3} of 255",
+            total / f64::from(count)
+        );
         // Only the edges of shapes differ, most at the smallest sizes.
         assert!(cursors > 30 && total / f64::from(count) < 3.0 && worst < 15.0);
     }

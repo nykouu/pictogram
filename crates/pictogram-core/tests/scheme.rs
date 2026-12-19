@@ -120,7 +120,11 @@ fn breeze_icons_read_and_recolor() {
             // Marking the first shape and taking the mark away again leaves a drawing.
             if let Some(first) = found.shapes.iter().find(|s| !s.is_group) {
                 let once = scheme::mark(&bytes, &[first.index], Some(ColorRole::Accent)).unwrap_or_else(|e| panic!("{name}: {e}"));
-                assert_eq!(scheme::read(&once).unwrap().shapes[first.index].role, first.fill.as_ref().or(first.stroke.as_ref()).map(|_| ColorRole::Accent).or(first.role), "{name}");
+                assert_eq!(
+                    scheme::read(&once).unwrap().shapes[first.index].role,
+                    first.fill.as_ref().or(first.stroke.as_ref()).map(|_| ColorRole::Accent).or(first.role),
+                    "{name}"
+                );
                 scheme::mark(&once, &[first.index], None).unwrap_or_else(|e| panic!("{name}: {e}"));
             }
         }

@@ -3,12 +3,21 @@ use std::{
     fs,
     io::Write,
     path::{Path, PathBuf},
-    sync::{atomic::{AtomicU64, Ordering}, Arc, Mutex},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    },
     time::SystemTime,
 };
 
 use crate::{
-    error::IoContext, find_accent, recolor::{self, AccentRule}, scheme::{self, ColorRole, Scheme, SchemeProblem}, settings::{Planned, Settings, SETTINGS_FILE}, tree::Tree, Error, BuildSide, Composer, IconId, IndexTheme, Layer, Recipe, Template, Layout, Node, Resolution, Result, Role, Variant, View,
+    error::IoContext,
+    find_accent,
+    recolor::{self, AccentRule},
+    scheme::{self, ColorRole, Scheme, SchemeProblem},
+    settings::{Planned, Settings, SETTINGS_FILE},
+    tree::Tree,
+    BuildSide, Composer, Error, IconId, IndexTheme, Layer, Layout, Node, Recipe, Resolution, Result, Role, Template, Variant, View,
 };
 
 /// Where backgrounds are looked for: one's own first, then Adwair's place.
@@ -208,11 +217,7 @@ impl Pack {
             }
         }
         own.into_iter()
-            .map(|id| Drawing {
-                aliases: aliases.remove(&id).unwrap_or_default(),
-                has_dark: matches!(dark.resolve(&id), Resolution::Drawing(_)),
-                id,
-            })
+            .map(|id| Drawing { aliases: aliases.remove(&id).unwrap_or_default(), has_dark: matches!(dark.resolve(&id), Resolution::Drawing(_)), id })
             .collect()
     }
 
@@ -222,11 +227,7 @@ impl Pack {
         let light = self.light_view();
         let id = match name.parse::<IconId>() {
             Ok(id) => light.contains(&id).then_some(id)?,
-            Err(_) => light
-                .ids()
-                .filter(|id| id.name() == name)
-                .min_by_key(|id| (id.dir.contains("symbolic"), !id.dir.contains("apps")))?
-                .clone(),
+            Err(_) => light.ids().filter(|id| id.name() == name).min_by_key(|id| (id.dir.contains("symbolic"), !id.dir.contains("apps")))?.clone(),
         };
         let Resolution::Drawing(target) = light.resolve(&id) else { return None };
         let drawing = self.drawings().into_iter().find(|d| d.id == target)?;
@@ -769,16 +770,17 @@ impl Pack {
     }
 
     fn dark_path(&self, id: &IconId) -> Result<String> {
-        self.layout
-            .layer(&Role::Dark)
-            .and_then(|l| l.path_for(&id.dir, &id.file))
-            .ok_or_else(|| Error::NoDarkLayer(id.dir.clone()))
+        self.layout.layer(&Role::Dark).and_then(|l| l.path_for(&id.dir, &id.file)).ok_or_else(|| Error::NoDarkLayer(id.dir.clone()))
     }
 
     fn must_be_free(&self, id: &IconId) -> Result<()> {
         // Checked in every layer, so a name hidden by another is found too.
         let taken = self.layout.layers.iter().filter_map(|l| l.path_for(&id.dir, &id.file)).any(|p| self.tree.get(&p).is_some());
-        if taken { Err(Error::AlreadyExists(id.clone())) } else { Ok(()) }
+        if taken {
+            Err(Error::AlreadyExists(id.clone()))
+        } else {
+            Ok(())
+        }
     }
 
     fn alias_path(&self, alias: &IconId) -> Result<(IconId, String)> {
@@ -851,9 +853,7 @@ impl Pack {
         let full = self.root.join(path);
         match fs::symlink_metadata(&full) {
             Err(_) => Fingerprint::Missing,
-            Ok(m) if m.file_type().is_symlink() => {
-                Fingerprint::Link(fs::read_link(&full).map(|t| t.to_string_lossy().into_owned()).unwrap_or_default())
-            }
+            Ok(m) if m.file_type().is_symlink() => Fingerprint::Link(fs::read_link(&full).map(|t| t.to_string_lossy().into_owned()).unwrap_or_default()),
             Ok(m) if m.is_file() => Fingerprint::File { len: m.len(), modified: m.modified().ok() },
             Ok(_) => Fingerprint::Other,
         }

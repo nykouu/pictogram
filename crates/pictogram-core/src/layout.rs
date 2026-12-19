@@ -56,11 +56,7 @@ impl Layout {
         let file = root.join(index_path);
         let index = IndexTheme::parse(std::fs::read_to_string(&file).at(&file)?)?;
 
-        let layer = |path: &str, target: Option<&str>, role| Layer {
-            path: path.to_owned(),
-            target: target.map(str::to_owned),
-            role,
-        };
+        let layer = |path: &str, target: Option<&str>, role| Layer { path: path.to_owned(), target: target.map(str::to_owned), role };
         let mut layers = Vec::new();
         let mut accents = Vec::new();
         // Folders exist only once something is in them, so a new pack says

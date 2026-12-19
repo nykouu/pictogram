@@ -21,7 +21,10 @@ pub enum Ink {
     Symbolic(&'static str),
     /// Shapes marked with the desktop's colors take a light or dark style's
     /// colors and this accent, as on KDE. Others stay as drawn.
-    Scheme { dark: bool, accent: &'static str },
+    Scheme {
+        dark: bool,
+        accent: &'static str,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -97,13 +100,7 @@ impl Renderer {
                 Renderer::shared().finish(request, pixels);
             }
         });
-        std::rc::Rc::new(Self {
-            queue,
-            cache: RefCell::default(),
-            waiting: RefCell::default(),
-            clock: Cell::new(0),
-            bytes: Cell::new(0),
-        })
+        std::rc::Rc::new(Self { queue, cache: RefCell::default(), waiting: RefCell::default(), clock: Cell::new(0), bytes: Cell::new(0) })
     }
 
     /// The drawn icon if it is at hand. Otherwise `image` hears about it later.

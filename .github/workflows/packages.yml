@@ -1,0 +1,164 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds Pictogram for every system it supports, the same way as Transmogrify,
+# Flamingo Files and Flamingo Store (their packages.yml have the same jobs):
+#   arch      Arch Linux and derivatives             .pkg.tar.zst
+#   deb       Ubuntu 24.04 and Debian 13, newer Ubuntu  .deb (one of each)
+#   rpm       Fedora 43+ and openSUSE Tumbleweed     .rpm (one of each)
+#   appimage  anything else with glibc (Ubuntu 22.04 and newer)
+# then installs each package on a fresh copy of the oldest and newest system
+# it is for, checks that it runs, and has it make and export a pack.
+# release.yml calls this for a tag; run it by hand from the Actions tab, or
+# push a change to packaging/ or the build, to try a change without
+# releasing. GTK 4.14 and libadwaita 1.5 are the floor.
+# The systems' images come from their own registries (Debian's and Ubuntu's
+# official ones from Amazon's mirror), not Docker Hub, which refuses GitHub's
+# runners at times.
+name: Packages
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: ['**']
+    paths:
+      - 'packaging/**'
+      - '.github/workflows/packages.yml'
+      # what the packages are made from: the build files and the data files
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '**/Cargo.toml'
+      - 'install.sh'
+      - 'data/**'
+
+permissions:
+  contents: read
+
+# A newer push to a branch replaces the run of the one before.
+concurrency:
+  group: packages-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  arch:
+    runs-on: ubuntu-latest
+    container: ghcr.io/archlinux/archlinux:latest
+    steps:
+      - run: pacman -Syu --noconfirm --needed git
+      - uses: actions/checkout@v7
+      - name: Install build dependencies
+        run: packaging/arch/build.sh deps
+      - name: Build the Arch package
+        run: packaging/arch/build.sh out
+      - uses: actions/upload-artifact@v7
+        with: { name: arch, path: out/* }
+
+  # Two: libxml2's library changed its name in Ubuntu 25.10, and the app links
+  # it (through librsvg). Each is built on the oldest system it is for.
+  deb:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: deb-noble, image: 'public.ecr.aws/docker/library/ubuntu:24.04' }
+          - { name: deb-rolling, image: 'public.ecr.aws/docker/library/ubuntu:rolling' }
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates
+      - uses: actions/checkout@v7
+      - name: Install build dependencies
+        run: packaging/deb/build.sh deps
+      - name: Build the .deb
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          packaging/deb/build.sh out
+      - uses: actions/upload-artifact@v7
+        with: { name: '${{ matrix.name }}', path: out/* }
+
+  rpm:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: fedora, image: 'registry.fedoraproject.org/fedora:43' }
+          - { name: opensuse, image: 'registry.opensuse.org/opensuse/tumbleweed:latest' }
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    steps:
+      # openSUSE's download server often times out; it recovers in minutes.
+      - run: |
+          for try in 1 2 3 4 5 6; do
+            if command -v dnf; then
+              dnf install -y git xz curl && exit 0
+            else
+              zypper --non-interactive refresh && zypper --non-interactive install git tar gzip xz curl && exit 0
+            fi
+            echo "try $try failed; waiting"
+            sleep 90
+          done
+          exit 1
+      - uses: actions/checkout@v7
+      - name: Install build dependencies
+        run: packaging/rpm/build.sh deps
+      - name: Build the .rpm
+        run: packaging/rpm/build.sh out
+      - uses: actions/upload-artifact@v7
+        with: { name: '${{ matrix.name }}', path: out/* }
+
+  appimage:
+    runs-on: ubuntu-latest
+    container: ghcr.io/archlinux/archlinux:latest
+    steps:
+      - name: Install build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git cargo wget patchelf strace xorg-server-xvfb \
+            gtk4 libadwaita libxml2 librsvg hicolor-icon-theme
+      - uses: actions/checkout@v7
+      - name: Build the AppImage (glibc bundled, see packaging/appimage/build.sh)
+        run: packaging/appimage/build.sh "$PWD/out"
+      - uses: actions/upload-artifact@v7
+        with: { name: appimage, path: out/*.AppImage }
+
+  # The oldest Ubuntu LTS still supported: what the AppImage catalog
+  # (appimage.github.io) tests on.
+  appimage-old-system:
+    needs: appimage
+    runs-on: ubuntu-latest
+    container: public.ecr.aws/docker/library/ubuntu:22.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: appimage, path: dist }
+      - name: Install a virtual display
+        run: apt-get update && apt-get install -y --no-install-recommends xvfb xauth
+      - name: Pictogram starts on Ubuntu 22.04
+        run: |
+          chmod +x dist/*.AppImage
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          code=0
+          timeout 20 xvfb-run -a dist/*.AppImage > log 2>&1 || code=$?
+          cat log
+          # Still running when the timeout stopped it (124) means it started.
+          [ "$code" = 124 ]
+
+  install:
+    needs: [arch, deb, rpm]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { artifact: arch, image: 'ghcr.io/archlinux/archlinux:latest' }
+          - { artifact: deb-noble, image: 'public.ecr.aws/docker/library/ubuntu:24.04' }
+          - { artifact: deb-noble, image: 'public.ecr.aws/docker/library/debian:trixie' }
+          - { artifact: deb-rolling, image: 'public.ecr.aws/docker/library/ubuntu:rolling' }
+          - { artifact: fedora, image: 'registry.fedoraproject.org/fedora:43' }
+          - { artifact: fedora, image: 'registry.fedoraproject.org/fedora:latest' }
+          - { artifact: opensuse, image: 'registry.opensuse.org/opensuse/tumbleweed:latest' }
+    name: install (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { sparse-checkout: packaging/ci }
+      - uses: actions/download-artifact@v8
+        with: { name: '${{ matrix.artifact }}', path: dist }
+      - name: Install, run, and make and export a pack
+        run: sh packaging/ci/install-test.sh dist

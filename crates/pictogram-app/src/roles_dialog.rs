@@ -250,7 +250,11 @@ impl State {
     }
 
     fn palette(&self, dark: bool) -> Palette {
-        if dark { Palette::dark(self.accent.get()) } else { Palette::light(self.accent.get()) }
+        if dark {
+            Palette::dark(self.accent.get())
+        } else {
+            Palette::light(self.accent.get())
+        }
     }
 
     fn draw(&self) {
@@ -260,7 +264,11 @@ impl State {
         let scale = self.main.scale_factor().max(1);
         self.preview.set_paintable(texture(&shown(dark), PREVIEW * scale).as_ref());
         for (class, on) in [("light-side", !dark), ("dark-side", dark)] {
-            if on { self.main.add_css_class(class) } else { self.main.remove_css_class(class) }
+            if on {
+                self.main.add_css_class(class)
+            } else {
+                self.main.remove_css_class(class)
+            }
         }
         let small = [(shown(false), false), (shown(true), true), (bytes.clone(), dark)];
         for ((picture, frame), (svg, dark)) in self.styles.iter().zip(small) {
@@ -306,10 +314,15 @@ impl State {
         let shape = index.and_then(|i| scheme.shapes.get(i));
         for (role, button) in &self.buttons {
             button.set_sensitive(shape.is_some());
-            if shape.is_some_and(|s| s.role == Some(*role)) { button.add_css_class("suggested-action") } else { button.remove_css_class("suggested-action") }
+            if shape.is_some_and(|s| s.role == Some(*role)) {
+                button.add_css_class("suggested-action")
+            } else {
+                button.remove_css_class("suggested-action")
+            }
         }
         self.more.set_sensitive(shape.is_some());
-        let marked = shape.is_some_and(|s| s.role.is_some() || (s.is_group && scheme.shapes.iter().any(|o| o.index > s.index && o.depth > s.depth && o.role.is_some())));
+        let marked =
+            shape.is_some_and(|s| s.role.is_some() || (s.is_group && scheme.shapes.iter().any(|o| o.index > s.index && o.depth > s.depth && o.role.is_some())));
         self.unmark.set_sensitive(marked);
         self.status.set_label(&match shape {
             None => "Click a shape, or choose one in the list. Click again for its group, and again for what is under it".to_owned(),

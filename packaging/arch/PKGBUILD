@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Maintainer: nykouu <nykouu@users.noreply.github.com>
+pkgname=pictogram
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Edit icon packs and cursor themes"
+arch=('x86_64' 'aarch64')
+url="https://github.com/nykouu/pictogram"
+license=('GPL-3.0-or-later')
+depends=('gtk4>=4.14' 'libadwaita>=1.5' 'libxml2' 'pango' 'cairo' 'hicolor-icon-theme')
+makedepends=('cargo' 'git' 'pkgconf')
+optdepends=('inkscape: editing icons in an SVG editor')
+options=('!lto' '!debug')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+    cd "$pkgname-$pkgver"
+    export RUSTUP_TOOLCHAIN=stable
+    cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+    cd "$pkgname-$pkgver"
+    export RUSTUP_TOOLCHAIN=stable
+    export CARGO_TARGET_DIR=target
+    cargo build --frozen --release
+}
+
+check() {
+    cd "$pkgname-$pkgver"
+    export RUSTUP_TOOLCHAIN=stable
+    cargo test --frozen --release -p pictogram-core
+}
+
+package() {
+    cd "$pkgname-$pkgver"
+    ./install.sh --prefix /usr --destdir "$pkgdir"
+    install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+}

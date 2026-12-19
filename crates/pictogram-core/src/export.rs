@@ -5,9 +5,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-use crate::{
-    error::IoContext, find_accent, live::make_live, settings::SETTINGS_FILE, Accent, Error, IconId, Node, Pack, Resolution, Result, Role, Variant,
-};
+use crate::{error::IoContext, find_accent, live::make_live, settings::SETTINGS_FILE, Accent, Error, IconId, Node, Pack, Resolution, Result, Role, Variant};
 
 #[derive(Clone, Debug, Default)]
 pub struct ExportOptions {
@@ -132,7 +130,12 @@ impl Pack {
         let mut themes = vec![Theme { name: name.clone(), variant: light.clone(), index: index.with_name(name), cursors_only: false }];
         if let Some(dark) = self.layout().layer(&Role::Dark) {
             let dir = dark.target.as_deref().unwrap_or_default();
-            themes.push(Theme { name: format!("{name}-dark"), variant: Variant { dark: true, ..light.clone() }, index: dark_index(name, dir), cursors_only: false });
+            themes.push(Theme {
+                name: format!("{name}-dark"),
+                variant: Variant { dark: true, ..light.clone() },
+                index: dark_index(name, dir),
+                cursors_only: false,
+            });
         }
         if options.cursor_theme && !self.cursors().is_empty() {
             let inherits = self.index().get("Inherits").map(|i| format!("Inherits={i}\n")).unwrap_or_default();
@@ -258,7 +261,11 @@ impl Pack {
 /// Whether a pack's name can also be its folder's.
 pub(crate) fn check_pack_name(name: &str) -> Result<()> {
     let bad = name.is_empty() || name.starts_with('.') || name.contains('/') || name.chars().any(char::is_control);
-    if bad { Err(Error::BadPackName(name.to_owned())) } else { Ok(()) }
+    if bad {
+        Err(Error::BadPackName(name.to_owned()))
+    } else {
+        Ok(())
+    }
 }
 
 /// A hidden folder beside the result, gone when the export is over.

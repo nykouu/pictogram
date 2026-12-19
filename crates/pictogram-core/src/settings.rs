@@ -3,7 +3,7 @@
 
 use toml_edit::{value, Array, DocumentMut, InlineTable, Item, Table};
 
-use crate::{AccentRule, Background, BuildSide, Recipe, Error, HueRange, IconId, Result};
+use crate::{AccentRule, Background, BuildSide, Error, HueRange, IconId, Recipe, Result};
 
 pub const SETTINGS_FILE: &str = "pictogram.toml";
 

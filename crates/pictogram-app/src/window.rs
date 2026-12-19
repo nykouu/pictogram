@@ -16,11 +16,10 @@ use crate::{
     cursors::{self, CursorEntry, CursorItem, CursorTile},
     details::Details,
     editing::{self, Editing},
-    export_dialog,
-    sandbox,
-    recent,
+    export_dialog, recent,
     recolor_dialog::{self, Subject},
     render::Renderer,
+    sandbox,
     tile::{Sides, Tile},
 };
 
@@ -239,9 +238,7 @@ impl Window {
     // ---- Setting up
 
     fn set_up_actions(&self) {
-        let entry = |name: &str, run: fn(&Self)| {
-            gio::ActionEntry::builder(name).activate(move |window: &Self, _, _| run(window)).build()
-        };
+        let entry = |name: &str, run: fn(&Self)| gio::ActionEntry::builder(name).activate(move |window: &Self, _, _| run(window)).build();
         self.add_action_entries([
             entry("open", |w| w.choose_folder()),
             entry("save", |w| {
@@ -471,7 +468,7 @@ impl Window {
 
     fn set_up_rest(&self) {
         let imp = self.imp();
-        let logo = glib::Bytes::from_static(include_bytes!("../data/io.github.nykouu.Pictogram.svg"));
+        let logo = glib::Bytes::from_static(include_bytes!("../../../data/icons/io.github.nykouu.Pictogram.svg"));
         if let Ok(texture) = gdk::Texture::from_bytes(&logo) {
             imp.logo.set_paintable(Some(&texture));
         }
@@ -921,10 +918,14 @@ impl Window {
             Section::MissingCursors => self.cursor_items().any(|i| section.holds_cursor(&i.entry(), has_cursors)),
             _ => self.items().any(|i| section.holds(&i.entry())),
         };
-        let all = Category::ALL
-            .into_iter()
-            .map(Section::Category)
-            .chain([Section::Cursors, Section::NoDark, Section::ColorScheme, Section::NotCovered, Section::MissingCursors, Section::Unsaved]);
+        let all = Category::ALL.into_iter().map(Section::Category).chain([
+            Section::Cursors,
+            Section::NoDark,
+            Section::ColorScheme,
+            Section::NotCovered,
+            Section::MissingCursors,
+            Section::Unsaved,
+        ]);
         all.filter(has).collect()
     }
 
@@ -954,12 +955,7 @@ impl Window {
         let to_do = sections.iter().filter(|s| matches!(s, Section::Category(_) | Section::Cursors)).count();
         for (i, section) in sections.into_iter().enumerate() {
             if i == to_do {
-                let label = gtk::Label::builder()
-                    .label("To Do")
-                    .halign(gtk::Align::Start)
-                    .margin_top(12)
-                    .css_classes(["heading", "dim-label"])
-                    .build();
+                let label = gtk::Label::builder().label("To Do").halign(gtk::Align::Start).margin_top(12).css_classes(["heading", "dim-label"]).build();
                 let row = gtk::ListBoxRow::builder().child(&label).selectable(false).activatable(false).can_focus(false).build();
                 imp.sections.append(&row);
             }
@@ -1171,7 +1167,8 @@ impl Window {
             imp.sections.select_row(row.as_ref());
         }
         let Some(selection) = imp.cursor_selection.borrow().clone() else { return };
-        let at = (0..selection.n_items()).find(|i| selection.item(*i).and_downcast::<CursorItem>().is_some_and(|c| c.entry().name == name && c.entry().in_pack));
+        let at =
+            (0..selection.n_items()).find(|i| selection.item(*i).and_downcast::<CursorItem>().is_some_and(|c| c.entry().name == name && c.entry().in_pack));
         if let Some(at) = at {
             imp.cursor_grid.scroll_to(at, gtk::ListScrollFlags::SELECT | gtk::ListScrollFlags::FOCUS, None);
         }
@@ -1427,9 +1424,9 @@ impl Window {
             let pack = self.imp().pack.borrow();
             let Some(pack) = &*pack else { return };
             let is_app = category == Category::Apps;
-            let sources = pack.accent_source(&id, Side::Light).and_then(|light| {
-                Ok((light, if pack.can_be_dark(&id.dir) { pack.accent_source(&id, Side::Dark)? } else { None }))
-            });
+            let sources = pack
+                .accent_source(&id, Side::Light)
+                .and_then(|light| Ok((light, if pack.can_be_dark(&id.dir) { pack.accent_source(&id, Side::Dark)? } else { None })));
             sources.map(|(light, dark)| {
                 light.map(|light| Subject {
                     name: id.name().to_owned(),
@@ -1602,11 +1599,7 @@ impl Window {
         if !missing.is_empty() {
             let apps = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
             for (app, name) in missing {
-                let row = adw::ActionRow::builder()
-                    .title(glib::markup_escape_text(&app))
-                    .subtitle(glib::markup_escape_text(&name))
-                    .activatable(true)
-                    .build();
+                let row = adw::ActionRow::builder().title(glib::markup_escape_text(&app)).subtitle(glib::markup_escape_text(&name)).activatable(true).build();
                 let entry = entry.clone();
                 row.connect_activated(move |_| {
                     entry.set_text(&name);

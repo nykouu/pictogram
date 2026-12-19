@@ -4,7 +4,12 @@
 //! holds only Pictogram there. The manifest lets the app read the places where
 //! the system keeps its desktop files, and this reads them from there.
 
-use std::{collections::HashSet, fs, path::{Path, PathBuf}, sync::OnceLock};
+use std::{
+    collections::HashSet,
+    fs,
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
 
 use gtk::{gio, glib, prelude::*};
 
@@ -19,10 +24,7 @@ pub fn user_data() -> PathBuf {
         return glib::user_data_dir();
     }
     // The usual variable names the app's private folder here.
-    std::env::var_os("HOST_XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| glib::home_dir().join(".local/share"))
+    std::env::var_os("HOST_XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| glib::home_dir().join(".local/share"))
 }
 
 /// An installed app: the name of its icon, and its own.
