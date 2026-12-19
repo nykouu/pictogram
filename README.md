@@ -16,6 +16,17 @@ own, for the light and the dark version together. The size, position and colors 
 be changed again later. Backgrounds come from `make/templates` and from a
 `pictogram/templates` folder of your own.
 
+**Color Scheme** is for icons that take the desktop's colors, using KDE's
+`current-color-scheme` convention: shapes are marked with a class such as
+`ColorScheme-Background` or `ColorScheme-Accent` and filled with `currentColor`, and
+the style sheet gives each class a color. KDE swaps that sheet for the desktop's
+colors, other desktops and shells can do the same, and elsewhere the colors in the
+file show. Marked icons are shown in a light and a dark style, in an accent of your
+choice. When the pack says `FollowsColorScheme=true` (**Icons Follow Color Scheme**
+in the menu), **Color Scheme** under To Do lists icons with no marks, marks without a
+style sheet, sheets with other rules in them and colors that won't follow. Accent
+versions of a marked icon show their own accent where nothing recolors them.
+
 **Cursors** shows a pack's cursors on light and dark, playing the moving ones, with
 the hotspot marked. Click the preview to move the hotspot. Replace a cursor with one
 SVG, or with several or a folder of them for a moving one, and change the size it is
@@ -70,6 +81,11 @@ scripts/install-local.sh
 | `build PACK ICON LOGO.svg --background NAME [--dark-background NAME]` | Builds an icon from a background and a logo |
 | `add-name PACK ICON NAME`, `remove-name PACK NAME` | Edits names |
 | `accent PACK ICON hue\|swap\|off [--hues 195-240] [--saturation 40]` | Chooses how an icon follows the accent and remakes its nine versions |
+| `shapes PACK ICON [--dark]` | Lists an icon's shapes and groups with their colors and roles |
+| `mark PACK ICON ROLE SHAPE… [--dark]` | Gives shapes a role such as `backdrop`, `accent` or `text`, or `none` to take it away |
+| `color-role PACK ICON COLOR ROLE [--dark]` | Gives every shape of one color a role |
+| `scheme-check PACK [--marked-only]` | Lists icons that don't follow the color scheme yet, and why |
+| `follows-color-scheme PACK true\|false` | Sets `FollowsColorScheme` in `index.theme` |
 | `cursors PACK [--missing]` | Lists the cursors and their names, or the usual ones the pack lacks |
 | `replace-cursor PACK CURSOR NEW.svg… [--delay MS] [--hotspot X,Y] [--nominal SIZE]` | Draws a cursor anew from one SVG, or several or a folder for a moving one |
 | `hotspot PACK CURSOR X,Y` | Moves the point that clicks |
@@ -84,6 +100,7 @@ commands save straight away, so keep the pack in Git.
 ```sh
 cargo test
 ADWAIR_DIR=~/Projects/Adwair cargo test --release --test adwair --test cursors
+BREEZE_DIR=~/src/breeze-icons/icons cargo test --release --test scheme
 scripts/compare-with-installer.sh ~/Projects/Adwair
 ```
 

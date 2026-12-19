@@ -1,0 +1,959 @@
+//! Icons that take the desktop's colors, as KDE's icon loader draws them.
+//!
+//! Shapes name their color by class, such as `ColorScheme-Accent`, and are
+//! filled with `currentColor`. A style sheet with the id
+//! `current-color-scheme` gives each class a color. KDE swaps that sheet for
+//! one with the desktop's colors, and so can any other desktop; everywhere
+//! else the colors written in the file show.
+//!
+//! Marking changes only the shapes marked and the sheet. The rest of the file
+//! stays as it was, byte for byte.
+
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    io::{Read, Write},
+    ops::Range,
+};
+
+use roxmltree::{Document, Node, ParsingOptions};
+
+use crate::{
+    build::{closing, without_comments},
+    live::declarations,
+    recolor::whole_hex,
+    Error, Result,
+};
+
+/// The id of the style sheet that a desktop swaps.
+pub const SHEET: &str = "current-color-scheme";
+const SVG_NS: &str = "http://www.w3.org/2000/svg";
+const SHAPES: [&str; 9] = ["path", "rect", "circle", "ellipse", "polygon", "polyline", "line", "use", "text"];
+const GROUPS: [&str; 4] = ["g", "a", "switch", "svg"];
+const PREFIX: &str = "ColorScheme-";
+
+/// A color that a desktop can give a shape.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ColorRole {
+    /// The window's background, for an icon's backdrop.
+    Background,
+    Text,
+    Accent,
+    /// KDE's older name for the accent.
+    Highlight,
+    /// Text drawn on the accent.
+    HighlightedText,
+    PositiveText,
+    NeutralText,
+    NegativeText,
+    /// Links and other active text.
+    ActiveText,
+    /// The opposite of the background, as for a dark panel in a light style.
+    Complement,
+    Contrast,
+    ButtonText,
+    ButtonBackground,
+    ViewText,
+    ViewBackground,
+}
+
+impl ColorRole {
+    pub const ALL: [Self; 15] = [
+        Self::Background,
+        Self::Accent,
+        Self::Text,
+        Self::Highlight,
+        Self::HighlightedText,
+        Self::PositiveText,
+        Self::NeutralText,
+        Self::NegativeText,
+        Self::ActiveText,
+        Self::Complement,
+        Self::Contrast,
+        Self::ButtonText,
+        Self::ButtonBackground,
+        Self::ViewText,
+        Self::ViewBackground,
+    ];
+    /// The ones most icons need.
+    pub const MAIN: [Self; 3] = [Self::Background, Self::Accent, Self::Text];
+
+    pub fn class(self) -> &'static str {
+        match self {
+            Self::Background => "ColorScheme-Background",
+            Self::Text => "ColorScheme-Text",
+            Self::Accent => "ColorScheme-Accent",
+            Self::Highlight => "ColorScheme-Highlight",
+            Self::HighlightedText => "ColorScheme-HighlightedText",
+            Self::PositiveText => "ColorScheme-PositiveText",
+            Self::NeutralText => "ColorScheme-NeutralText",
+            Self::NegativeText => "ColorScheme-NegativeText",
+            Self::ActiveText => "ColorScheme-ActiveText",
+            Self::Complement => "ColorScheme-Complement",
+            Self::Contrast => "ColorScheme-Contrast",
+            Self::ButtonText => "ColorScheme-ButtonText",
+            Self::ButtonBackground => "ColorScheme-ButtonBackground",
+            Self::ViewText => "ColorScheme-ViewText",
+            Self::ViewBackground => "ColorScheme-ViewBackground",
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Background => "Backdrop",
+            Self::Text => "Text",
+            Self::Accent => "Accent",
+            Self::Highlight => "Highlight",
+            Self::HighlightedText => "Text on Accent",
+            Self::PositiveText => "Positive",
+            Self::NeutralText => "Neutral",
+            Self::NegativeText => "Negative",
+            Self::ActiveText => "Active Text",
+            Self::Complement => "Complement",
+            Self::Contrast => "Contrast",
+            Self::ButtonText => "Button Text",
+            Self::ButtonBackground => "Button Background",
+            Self::ViewText => "View Text",
+            Self::ViewBackground => "View Background",
+        }
+    }
+
+    /// A short name for the command line.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Background => "backdrop",
+            Self::Text => "text",
+            Self::Accent => "accent",
+            Self::Highlight => "highlight",
+            Self::HighlightedText => "text-on-accent",
+            Self::PositiveText => "positive",
+            Self::NeutralText => "neutral",
+            Self::NegativeText => "negative",
+            Self::ActiveText => "active-text",
+            Self::Complement => "complement",
+            Self::Contrast => "contrast",
+            Self::ButtonText => "button-text",
+            Self::ButtonBackground => "button-background",
+            Self::ViewText => "view-text",
+            Self::ViewBackground => "view-background",
+        }
+    }
+
+    pub fn from_class(class: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|r| r.class() == class)
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        let name = name.to_ascii_lowercase();
+        Self::ALL.into_iter().find(|r| r.name() == name || r.class().eq_ignore_ascii_case(&name) || (name == "background" && *r == Self::Background))
+    }
+
+    fn follows_accent(self) -> bool {
+        matches!(self, Self::Accent | Self::Highlight)
+    }
+
+    /// One of the few most icons need, rather than one for the advanced list.
+    pub fn is_main(self) -> bool {
+        Self::MAIN.contains(&self)
+    }
+}
+
+/// The colors a desktop gives each role.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Palette {
+    pub background: String,
+    pub text: String,
+    pub accent: String,
+    pub highlighted_text: String,
+    pub positive: String,
+    pub neutral: String,
+    pub negative: String,
+    pub complement: String,
+    pub contrast: String,
+}
+
+impl Palette {
+    /// A light style with this accent, in GNOME's colors.
+    pub fn light(accent: &str) -> Self {
+        Self {
+            background: "#fafafb".into(),
+            text: "#2e2e32".into(),
+            accent: accent.into(),
+            highlighted_text: "#ffffff".into(),
+            positive: "#26a269".into(),
+            neutral: "#c88800".into(),
+            negative: "#e01b24".into(),
+            complement: "#222226".into(),
+            contrast: "#000000".into(),
+        }
+    }
+
+    pub fn dark(accent: &str) -> Self {
+        Self {
+            background: "#222226".into(),
+            text: "#ffffff".into(),
+            positive: "#2ec27e".into(),
+            neutral: "#e5a50a".into(),
+            negative: "#ff7b63".into(),
+            complement: "#fafafb".into(),
+            contrast: "#ffffff".into(),
+            ..Self::light(accent)
+        }
+    }
+
+    pub fn color(&self, role: ColorRole) -> &str {
+        match role {
+            ColorRole::Background | ColorRole::ButtonBackground | ColorRole::ViewBackground => &self.background,
+            ColorRole::Text | ColorRole::ButtonText | ColorRole::ViewText => &self.text,
+            ColorRole::Accent | ColorRole::Highlight | ColorRole::ActiveText => &self.accent,
+            ColorRole::HighlightedText => &self.highlighted_text,
+            ColorRole::Complement => &self.complement,
+            ColorRole::Contrast => &self.contrast,
+            ColorRole::PositiveText => &self.positive,
+            ColorRole::NeutralText => &self.neutral,
+            ColorRole::NegativeText => &self.negative,
+        }
+    }
+}
+
+/// The accent a new mark falls back to when nothing else says.
+const USUAL_ACCENT: &str = "#3584e4";
+
+/// A shape or group that can be marked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SchemeShape {
+    /// Its place among the drawing's shapes and groups, in file order.
+    pub index: usize,
+    pub tag: String,
+    /// How many groups it is in.
+    pub depth: usize,
+    /// Its label from Inkscape, or its id.
+    pub name: Option<String>,
+    pub role: Option<ColorRole>,
+    /// The paint that shows, such as `#3584e4`, `currentColor` or `url(#a)`.
+    /// `None` when there is none.
+    pub fill: Option<String>,
+    pub stroke: Option<String>,
+    pub is_group: bool,
+}
+
+impl SchemeShape {
+    /// Its fill or stroke takes the color of its role.
+    pub fn follows(&self) -> bool {
+        [&self.fill, &self.stroke].into_iter().flatten().any(|p| p.eq_ignore_ascii_case("currentColor"))
+    }
+}
+
+/// What a drawing says about the desktop's colors.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Scheme {
+    pub shapes: Vec<SchemeShape>,
+    /// The colors of the sheet, which show where nothing changes them. `None`
+    /// without a sheet.
+    pub sheet: Option<BTreeMap<ColorRole, String>>,
+    /// The sheet has rules that aren't for roles. A desktop throws them away.
+    pub extra_rules: bool,
+}
+
+impl Scheme {
+    pub fn is_marked(&self) -> bool {
+        self.shapes.iter().any(|s| s.role.is_some())
+    }
+
+    pub fn roles(&self) -> BTreeSet<ColorRole> {
+        self.shapes.iter().filter_map(|s| s.role).collect()
+    }
+}
+
+/// Something about a drawing that keeps it from following the colors.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SchemeProblem {
+    NotMarked,
+    /// Shapes are marked, but there is no sheet to give them colors.
+    NoSheet,
+    ExtraRules,
+    /// A role is used that the sheet has no color for.
+    MissingColor(ColorRole),
+    /// Colors written into a marked drawing, which stay as they are.
+    FixedColors(Vec<String>),
+}
+
+impl SchemeProblem {
+    pub fn text(&self) -> String {
+        match self {
+            Self::NotMarked => "No shape is marked, so it keeps its own colors".to_owned(),
+            Self::NoSheet => "Shapes are marked, but the style sheet that gives them their colors is missing".to_owned(),
+            Self::ExtraRules => "The color sheet holds other rules, which a desktop throws away when it recolors".to_owned(),
+            Self::MissingColor(role) => format!("{} is used but the color sheet has no color for it", role.title()),
+            Self::FixedColors(colors) => format!("Colors that won’t change: {}", colors.join(", ")),
+        }
+    }
+}
+
+// ---- Reading
+
+/// The text of an SVG, unpacked if it is an `.svgz`, and whether it was.
+pub fn decode(bytes: &[u8]) -> Result<(String, bool)> {
+    if bytes.starts_with(&[0x1f, 0x8b]) {
+        let mut text = String::new();
+        flate2::read::GzDecoder::new(bytes).take(64 << 20).read_to_string(&mut text).map_err(|e| Error::BadSvg(e.to_string()))?;
+        return Ok((text, true));
+    }
+    String::from_utf8(bytes.to_vec()).map(|t| (t, false)).map_err(|_| Error::BadSvg("it isn’t text".into()))
+}
+
+fn encode(text: String, compressed: bool) -> Vec<u8> {
+    if !compressed {
+        return text.into_bytes();
+    }
+    let mut out = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+    out.write_all(text.as_bytes()).expect("writing to memory");
+    out.finish().expect("writing to memory")
+}
+
+fn parse(text: &str) -> Result<Document<'_>> {
+    Document::parse_with_options(text, ParsingOptions { allow_dtd: true, ..Default::default() }).map_err(|e| Error::BadSvg(e.to_string()))
+}
+
+type Rules = HashMap<String, Vec<(String, String)>>;
+
+/// A drawing, taken apart.
+struct Drawing<'a, 'i> {
+    text: &'i str,
+    doc: &'a Document<'i>,
+    /// Shapes and groups in file order, each with its depth.
+    shapes: Vec<(Node<'a, 'i>, usize)>,
+    /// Declarations of each plain class, from every style sheet.
+    rules: Rules,
+    sheet: Option<Node<'a, 'i>>,
+    colors: BTreeMap<ColorRole, String>,
+    /// The sheet's rules that aren't for roles, as written.
+    extra: String,
+}
+
+impl<'a, 'i> Drawing<'a, 'i> {
+    fn new(text: &'i str, doc: &'a Document<'i>) -> Self {
+        let mut shapes = Vec::new();
+        collect(doc.root_element(), 0, &mut shapes);
+        let mut rules = Rules::new();
+        let (mut sheet, mut colors, mut extra) = (None, BTreeMap::new(), String::new());
+        for node in doc.descendants().filter(|n| n.has_tag_name((SVG_NS, "style"))) {
+            let css: String = node.children().filter_map(|c| c.text()).collect();
+            let is_sheet = sheet.is_none() && node.attribute("id") == Some(SHEET);
+            if is_sheet {
+                sheet = Some(node);
+            }
+            for (selectors, body) in css_rules(&css) {
+                let decls = declarations(&body);
+                let classes: Vec<&str> = selectors.split(',').map(str::trim).collect();
+                let plain = classes.iter().all(|s| s.strip_prefix('.').is_some_and(|c| c.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_'))));
+                if plain {
+                    for class in &classes {
+                        rules.entry(class[1..].to_owned()).or_default().extend(decls.iter().cloned());
+                    }
+                }
+                if !is_sheet {
+                    continue;
+                }
+                let roles: Option<Vec<ColorRole>> = classes.iter().map(|s| s.strip_prefix('.').and_then(ColorRole::from_class)).collect();
+                let color = decls.iter().rev().find(|(k, _)| k == "color").map(|(_, v)| v.clone());
+                match (roles, color) {
+                    (Some(roles), Some(color)) if decls.iter().all(|(k, _)| k == "color") => {
+                        roles.into_iter().for_each(|r| drop(colors.insert(r, color.clone())));
+                    }
+                    _ => extra.push_str(&format!("{} {{{}}}\n", selectors.trim(), body)),
+                }
+            }
+        }
+        Self { text, doc, shapes, rules, sheet, colors, extra }
+    }
+
+    /// An element's own value of a property: `style` first, then classes, then
+    /// the attribute.
+    fn own(&self, node: Node, name: &str) -> Option<String> {
+        let last = |list: &[(String, String)]| list.iter().rev().find(|(k, _)| k == name).map(|(_, v)| v.clone());
+        node.attribute("style")
+            .and_then(|s| last(&declarations(s)))
+            .or_else(|| node.attribute("class")?.split_whitespace().rev().find_map(|c| last(self.rules.get(c)?)))
+            .or_else(|| node.attribute(name).map(str::to_owned))
+    }
+
+    fn inherited(&self, node: Node, name: &str) -> Option<String> {
+        node.ancestors().filter(Node::is_element).find_map(|n| self.own(n, name).filter(|v| v != "inherit"))
+    }
+
+    /// The fill or stroke that shows. `None` for none.
+    fn paint(&self, node: Node, name: &str) -> Option<String> {
+        let value = self.inherited(node, name).unwrap_or_else(|| if name == "fill" { "black" } else { "none" }.to_owned());
+        (!value.eq_ignore_ascii_case("none") && !value.eq_ignore_ascii_case("transparent")).then_some(value)
+    }
+
+    /// The color a paint shows as, with `currentColor` looked up. A gradient
+    /// shows as the color in its middle, which is what a mark keeps.
+    fn shown(&self, node: Node, paint: &str) -> Option<String> {
+        let color = if paint.eq_ignore_ascii_case("currentColor") { self.inherited(node, "color")? } else { paint.to_owned() };
+        let color = match color.strip_prefix("url(#").and_then(|v| v.split(')').next()) {
+            Some(id) => self.gradient_color(id, 0)?,
+            None => color,
+        };
+        Some(whole_hex(&color).unwrap_or(color))
+    }
+
+    fn gradient_color(&self, id: &str, depth: usize) -> Option<String> {
+        let gradient = self.doc.descendants().find(|n| n.attribute("id") == Some(id))?;
+        let stops: Vec<Node> = gradient.children().filter(|n| n.tag_name().name() == "stop").collect();
+        if stops.is_empty() {
+            // Its stops can come from another gradient.
+            let next = gradient.attributes().find(|a| a.name() == "href")?.value().strip_prefix('#')?;
+            return (depth < 8).then(|| self.gradient_color(next, depth + 1)).flatten();
+        }
+        let stop = stops[stops.len() / 2];
+        let color = self.own(stop, "stop-color").unwrap_or_else(|| "black".to_owned());
+        (!color.eq_ignore_ascii_case("currentColor")).then_some(color)
+    }
+
+    fn role(node: Node) -> Option<ColorRole> {
+        node.attribute("class")?.split_whitespace().find_map(ColorRole::from_class)
+    }
+
+    /// How see-through a node's paint is, all the way up.
+    fn opacity(&self, node: Node, paint: &str) -> f64 {
+        let number = |v: Option<String>| v.and_then(|v| v.trim_end_matches('%').parse::<f64>().ok().map(|n| if v.ends_with('%') { n / 100.0 } else { n }));
+        let own = node.ancestors().filter(Node::is_element).map(|n| number(self.own(n, "opacity")).unwrap_or(1.0)).product::<f64>();
+        own * number(self.inherited(node, &format!("{paint}-opacity"))).unwrap_or(1.0)
+    }
+
+    fn describe(&self) -> Scheme {
+        let shapes = self
+            .shapes
+            .iter()
+            .enumerate()
+            .map(|(index, (node, depth))| {
+                let is_group = GROUPS.contains(&node.tag_name().name());
+                let label = node.attributes().find(|a| a.name() == "label").or_else(|| node.attributes().find(|a| a.name() == "id"));
+                SchemeShape {
+                    index,
+                    tag: node.tag_name().name().to_owned(),
+                    depth: *depth,
+                    name: label.map(|a| a.value().to_owned()),
+                    role: Self::role(*node),
+                    fill: if is_group { self.own(*node, "fill") } else { self.paint(*node, "fill") },
+                    stroke: if is_group { self.own(*node, "stroke") } else { self.paint(*node, "stroke") },
+                    is_group,
+                }
+            })
+            .collect();
+        Scheme { shapes, sheet: self.sheet.map(|_| self.colors.clone()), extra_rules: !self.extra.trim().is_empty() }
+    }
+
+    fn index_of(&self, node: Node) -> Option<usize> {
+        self.shapes.iter().position(|(n, _)| *n == node)
+    }
+
+    /// The shapes `index` stands for: itself, or what is in a group.
+    fn targets(&self, index: usize) -> Vec<usize> {
+        let (node, _) = self.shapes[index];
+        if !GROUPS.contains(&node.tag_name().name()) {
+            return vec![index];
+        }
+        let inside = node.descendants().filter(|n| SHAPES.contains(&n.tag_name().name()));
+        inside.filter_map(|n| self.index_of(n)).collect()
+    }
+}
+
+/// Shapes and groups that are drawn, in file order. Definitions, masks and
+/// things from other programs are left out.
+fn collect<'a, 'i>(node: Node<'a, 'i>, depth: usize, out: &mut Vec<(Node<'a, 'i>, usize)>) {
+    for child in node.children().filter(Node::is_element) {
+        let name = child.tag_name().name();
+        if child.tag_name().namespace() != Some(SVG_NS) {
+            continue;
+        }
+        if SHAPES.contains(&name) {
+            out.push((child, depth));
+        } else if GROUPS.contains(&name) {
+            out.push((child, depth));
+            collect(child, depth + 1, out);
+        }
+    }
+}
+
+/// Each rule of a style sheet as its selectors and its body.
+fn css_rules(css: &str) -> Vec<(String, String)> {
+    let css = without_comments(css);
+    let mut out = Vec::new();
+    let mut rest = css.as_str();
+    while let Some(open) = rest.find('{') {
+        let after = &rest[open + 1..];
+        let end = closing(after);
+        out.push((rest[..open].to_owned(), after[..end.min(after.len())].to_owned()));
+        rest = after.get(end + 1..).unwrap_or("");
+    }
+    out
+}
+
+/// What a drawing says about colors.
+pub fn read(bytes: &[u8]) -> Result<Scheme> {
+    let (text, _) = decode(bytes)?;
+    let doc = parse(&text)?;
+    Ok(Drawing::new(&text, &doc).describe())
+}
+
+/// What keeps a drawing from following the colors. Nothing for one that does.
+pub fn problems(bytes: &[u8]) -> Result<Vec<SchemeProblem>> {
+    let (text, _) = decode(bytes)?;
+    let doc = parse(&text)?;
+    let d = Drawing::new(&text, &doc);
+    let marked: BTreeSet<ColorRole> = d.shapes.iter().filter_map(|(n, _)| Drawing::role(*n)).collect();
+    if marked.is_empty() {
+        return Ok(vec![SchemeProblem::NotMarked]);
+    }
+    let mut problems = Vec::new();
+    if d.sheet.is_none() {
+        problems.push(SchemeProblem::NoSheet);
+    } else {
+        problems.extend(marked.iter().filter(|r| !d.colors.contains_key(r)).map(|r| SchemeProblem::MissingColor(*r)));
+    }
+    if !d.extra.trim().is_empty() {
+        problems.push(SchemeProblem::ExtraRules);
+    }
+    let mut fixed = BTreeSet::new();
+    for (node, _) in d.shapes.iter().filter(|(n, _)| SHAPES.contains(&n.tag_name().name())) {
+        for paint in ["fill", "stroke"] {
+            let Some(value) = d.paint(*node, paint) else { continue };
+            if value.eq_ignore_ascii_case("currentColor") {
+                continue;
+            }
+            if let Some(id) = value.strip_prefix("url(#").and_then(|v| v.split(')').next()) {
+                // A gradient keeps its colors, unless its stops take the current one.
+                let Some(gradient) = doc.descendants().find(|n| n.attribute("id") == Some(id)) else { continue };
+                for stop in gradient.descendants().filter(|n| n.tag_name().name() == "stop") {
+                    let color = d.own(stop, "stop-color").unwrap_or_else(|| "black".to_owned());
+                    if !color.eq_ignore_ascii_case("currentColor") {
+                        fixed.insert(whole_hex(&color).unwrap_or(color));
+                    }
+                }
+                continue;
+            }
+            let color = whole_hex(&value).unwrap_or_else(|| value.to_ascii_lowercase());
+            // A see-through white or black layer is a shade that follows what is under it.
+            let plain = matches!(color.as_str(), "#ffffff" | "#000000" | "white" | "black");
+            if plain && d.opacity(*node, paint) < 1.0 {
+                continue;
+            }
+            fixed.insert(color);
+        }
+    }
+    if !fixed.is_empty() {
+        problems.push(SchemeProblem::FixedColors(fixed.into_iter().collect()));
+    }
+    Ok(problems)
+}
+
+/// The shapes whose fill or stroke is this color.
+pub fn shapes_with_color(bytes: &[u8], color: &str) -> Result<Vec<usize>> {
+    let (text, _) = decode(bytes)?;
+    let doc = parse(&text)?;
+    let d = Drawing::new(&text, &doc);
+    let wanted = whole_hex(color).unwrap_or_else(|| color.to_ascii_lowercase());
+    let has = |node: Node| {
+        ["fill", "stroke"].iter().any(|p| {
+            d.paint(node, p).filter(|v| !v.eq_ignore_ascii_case("currentColor")).is_some_and(|v| whole_hex(&v).unwrap_or_else(|| v.to_ascii_lowercase()) == wanted)
+        })
+    };
+    Ok(d.shapes.iter().enumerate().filter(|(_, (n, _))| SHAPES.contains(&n.tag_name().name()) && has(*n)).map(|(i, _)| i).collect())
+}
+
+// ---- Changing
+
+/// Text to put in place of a range of the file.
+type Edit = (Range<usize>, String);
+
+/// Gives shapes a role, or takes it away with `None`. A group stands for the
+/// shapes in it. A shape keeps how it looks: the color it showed becomes the
+/// role's color in the file, unless the role has one already.
+pub fn mark(bytes: &[u8], shapes: &[usize], role: Option<ColorRole>) -> Result<Vec<u8>> {
+    let (text, compressed) = decode(bytes)?;
+    let doc = parse(&text)?;
+    let d = Drawing::new(&text, &doc);
+    if let Some(bad) = shapes.iter().find(|i| **i >= d.shapes.len()) {
+        return Err(Error::BadSvg(format!("it has no shape {bad}")));
+    }
+    let mut edits: Vec<Edit> = Vec::new();
+    let mut new_classes: HashMap<usize, Option<ColorRole>> = HashMap::new();
+    let mut seen_colors: BTreeMap<ColorRole, String> = BTreeMap::new();
+    let mut targets: BTreeSet<usize> = shapes.iter().flat_map(|i| d.targets(*i)).collect();
+    // Shapes chosen one by one, rather than with their group.
+    let chosen: BTreeSet<usize> = shapes.iter().copied().filter(|i| !GROUPS.contains(&d.shapes[*i].0.tag_name().name())).collect();
+    if role.is_none() {
+        // Taking marks away also takes them from the groups themselves.
+        targets.extend(shapes.iter().filter(|i| d.shapes[**i].0.tag_name().name() != "use").flat_map(|i| {
+            let (node, _) = d.shapes[*i];
+            node.descendants().filter_map(|n| d.index_of(n)).collect::<Vec<_>>()
+        }));
+    }
+    for index in targets {
+        let (node, _) = d.shapes[index];
+        let old = Drawing::role(node);
+        match role {
+            Some(role) => {
+                let is_group = GROUPS.contains(&node.tag_name().name());
+                let (fill, stroke) = (d.paint(node, "fill"), d.paint(node, "stroke"));
+                let mut paints = Vec::new();
+                if fill.is_some() {
+                    paints.push("fill");
+                }
+                let same = |a: &Option<String>, b: &Option<String>| match (a, b) {
+                    (Some(a), Some(b)) => d.shown(node, a) == d.shown(node, b),
+                    _ => false,
+                };
+                if stroke.is_some() && (fill.is_none() || same(&fill, &stroke)) {
+                    paints.push("stroke");
+                }
+                if is_group || paints.is_empty() {
+                    continue;
+                }
+                let first = if paints[0] == "fill" { &fill } else { &stroke };
+                let shown = first.as_deref().and_then(|p| d.shown(node, p));
+                // A see-through white or black shape in a group is a shade, and
+                // follows what is under it already.
+                let is_shade = matches!(shown.as_deref(), Some("#ffffff" | "#000000" | "white" | "black")) && d.opacity(node, paints[0]) < 1.0;
+                if is_shade && !chosen.contains(&index) {
+                    continue;
+                }
+                if let Some(color) = shown {
+                    seen_colors.entry(role).or_insert(color);
+                }
+                let set: Vec<(&str, &str)> = paints.iter().map(|p| (*p, "currentColor")).collect();
+                edits.extend(tag_edits(&text, node, Some(Some(role)), &set));
+                new_classes.insert(index, Some(role));
+            }
+            None => {
+                let Some(old) = old else { continue };
+                let color = d.colors.get(&old).cloned().unwrap_or_else(|| Palette::light(USUAL_ACCENT).color(old).to_owned());
+                let own: Vec<&str> = ["fill", "stroke"].into_iter().filter(|p| d.own(node, p).is_some_and(|v| v.eq_ignore_ascii_case("currentColor"))).collect();
+                let set: Vec<(&str, &str)> = own.iter().map(|p| (*p, color.as_str())).collect();
+                edits.extend(tag_edits(&text, node, Some(None), &set));
+                new_classes.insert(index, None);
+            }
+        }
+    }
+    if edits.is_empty() {
+        return Ok(bytes.to_vec());
+    }
+
+    // The roles still in use once the edits are made.
+    let mut used = BTreeSet::new();
+    for node in doc.descendants().filter(Node::is_element) {
+        let role = match d.index_of(node).and_then(|i| new_classes.get(&i)) {
+            Some(changed) => *changed,
+            None => Drawing::role(node),
+        };
+        used.extend(role);
+    }
+    let colors: BTreeMap<ColorRole, String> = used
+        .into_iter()
+        .map(|r| {
+            let color = d.colors.get(&r).or_else(|| seen_colors.get(&r)).cloned();
+            (r, color.unwrap_or_else(|| Palette::light(USUAL_ACCENT).color(r).to_owned()))
+        })
+        .collect();
+    edits.extend(sheet_edits(&d, &colors));
+    finish(&text, edits, compressed)
+}
+
+/// Gives the roles new colors in the file, such as the accent of one accent
+/// version. Roles that `color` gives `None` for keep theirs. A drawing
+/// without a sheet stays as it is.
+fn with_colors(text: &str, color: impl Fn(ColorRole) -> Option<String>) -> Option<String> {
+    if !text.contains(SHEET) {
+        return None;
+    }
+    let doc = parse(text).ok()?;
+    let d = Drawing::new(text, &doc);
+    d.sheet?;
+    let mut colors = d.colors.clone();
+    let mut changed = false;
+    for (role, old) in &mut colors {
+        if let Some(new) = color(*role).filter(|n| n != old) {
+            *old = new;
+            changed = true;
+        }
+    }
+    if !changed {
+        return None;
+    }
+    let out = finish(text, sheet_edits(&d, &colors), false).ok()?;
+    String::from_utf8(out).ok()
+}
+
+/// The drawing as a desktop with these colors shows it, as KDE does: the
+/// whole sheet is swapped for one with every role. `None` without a sheet.
+pub fn recolor(bytes: &[u8], palette: &Palette) -> Option<Vec<u8>> {
+    // Most drawings have no sheet, and this is how to tell quickly.
+    let is_packed = bytes.starts_with(&[0x1f, 0x8b]);
+    if !is_packed && !bytes.windows(SHEET.len()).any(|w| w == SHEET.as_bytes()) {
+        return None;
+    }
+    let (text, _) = decode(bytes).ok()?;
+    let doc = parse(&text).ok()?;
+    let d = Drawing::new(&text, &doc);
+    let sheet = d.sheet?;
+    let rules: String = ColorRole::ALL.iter().map(|r| format!(".{} {{ color:{}; }}\n", r.class(), palette.color(*r))).collect();
+    let tag = format!("<style type=\"text/css\" id=\"{SHEET}\">{rules}</style>");
+    let mut out = text[..sheet.range().start].to_owned();
+    out.push_str(&tag);
+    out.push_str(&text[sheet.range().end..]);
+    Some(out.into_bytes())
+}
+
+/// For an accent version: the accent roles take its color.
+pub(crate) fn with_accent(svg: &str, accent: &str) -> Option<String> {
+    with_colors(svg, |role| role.follows_accent().then(|| accent.to_owned()))
+}
+
+/// Applies the edits, checks the result and packs it again if it was packed.
+fn finish(text: &str, mut edits: Vec<Edit>, compressed: bool) -> Result<Vec<u8>> {
+    edits.sort_by_key(|(r, _)| (r.start, r.end));
+    let mut out = String::with_capacity(text.len() + 256);
+    let mut done = 0;
+    for (range, new) in edits {
+        if range.start < done {
+            continue; // Inside something already replaced.
+        }
+        out.push_str(&text[done..range.start]);
+        out.push_str(&new);
+        done = range.end;
+    }
+    out.push_str(&text[done..]);
+    parse(&out)?;
+    Ok(encode(out, compressed))
+}
+
+/// The edits that set an element's class and paints. `class` is `None` to
+/// leave the class alone, `Some(None)` to take the role away and `Some(role)`
+/// to give one. Each paint in `set` goes in its `style`; an attribute of the
+/// same name goes away, since it would be in the way.
+fn tag_edits(text: &str, node: Node, class: Option<Option<ColorRole>>, set: &[(&str, &str)]) -> Vec<Edit> {
+    let mut edits = Vec::new();
+    let mut added = String::new();
+    let mut attribute = |name: &str, value: Option<String>, added: &mut String| match (node.attributes().find(|a| a.name() == name && a.namespace().is_none()), value) {
+        (Some(a), Some(v)) => edits.push((a.range_value(), escape(&v))),
+        (Some(a), None) => {
+            let mut start = a.range().start;
+            while start > 0 && text.as_bytes()[start - 1].is_ascii_whitespace() {
+                start -= 1;
+            }
+            edits.push((start..a.range().end, String::new()));
+        }
+        (None, Some(v)) => added.push_str(&format!(" {name}=\"{}\"", escape(&v))),
+        (None, None) => {}
+    };
+    if let Some(role) = class {
+        let mut classes: Vec<&str> = node.attribute("class").unwrap_or("").split_whitespace().filter(|c| !c.starts_with(PREFIX)).collect();
+        if let Some(role) = role {
+            classes.push(role.class());
+        }
+        attribute("class", (!classes.is_empty()).then(|| classes.join(" ")), &mut added);
+    }
+    if !set.is_empty() {
+        let mut style: Vec<(String, String)> = node.attribute("style").map(declarations).unwrap_or_default();
+        style.retain(|(k, _)| !set.iter().any(|(p, _)| p == k));
+        style.extend(set.iter().map(|(p, v)| ((*p).to_owned(), (*v).to_owned())));
+        let style = style.iter().map(|(k, v)| format!("{k}:{v}")).collect::<Vec<_>>().join(";");
+        attribute("style", Some(style), &mut added);
+        for (paint, _) in set {
+            attribute(paint, None, &mut added);
+        }
+    }
+    if !added.is_empty() {
+        let start = node.range().start + 1;
+        let name_end = text[start..].find(|c: char| c.is_ascii_whitespace() || c == '/' || c == '>').map_or(start, |n| start + n);
+        edits.push((name_end..name_end, added));
+    }
+    edits
+}
+
+fn escape(value: &str) -> String {
+    value.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;")
+}
+
+/// The whitespace a node's line starts with, from the text before it.
+fn indent_before(node: Node) -> String {
+    let before = node.prev_sibling().and_then(|n| n.text()).unwrap_or("");
+    if before.trim().is_empty() {
+        before.rsplit('\n').next().unwrap_or("").to_owned()
+    } else {
+        String::new()
+    }
+}
+
+/// The edits that make the sheet hold `colors` and only those. No colors
+/// takes the sheet away. Other rules it had move to a sheet of their own.
+fn sheet_edits(d: &Drawing, colors: &BTreeMap<ColorRole, String>) -> Vec<Edit> {
+    let root = d.doc.root_element();
+    let (at, indent, inside) = match d.sheet {
+        Some(sheet) => {
+            let mut start = sheet.range().start;
+            // Taking it away takes its line too.
+            if colors.is_empty() && d.extra.trim().is_empty() {
+                while start > 0 && matches!(d.text.as_bytes()[start - 1], b' ' | b'\t') {
+                    start -= 1;
+                }
+                if start > 0 && d.text.as_bytes()[start - 1] == b'\n' {
+                    start -= 1;
+                }
+            }
+            (start..sheet.range().end, indent_before(sheet), false)
+        }
+        None => match root.first_child() {
+            Some(first) => (first.range().start..first.range().start, indent_of_children(root), true),
+            None => return Vec::new(),
+        },
+    };
+    let mut new = String::new();
+    let nl = |indent: &str| format!("\n{indent}");
+    if !colors.is_empty() {
+        if inside {
+            new.push_str(&nl(&indent));
+        }
+        new.push_str(&format!("<style type=\"text/css\" id=\"{SHEET}\">"));
+        for (role, color) in colors {
+            new.push_str(&format!("{}  .{} {{ color:{}; }}", nl(&indent), role.class(), color));
+        }
+        new.push_str(&format!("{}</style>", nl(&indent)));
+    }
+    if !d.extra.trim().is_empty() {
+        if !new.is_empty() || inside {
+            new.push_str(&nl(&indent));
+        }
+        new.push_str(&format!("<style type=\"text/css\">{}</style>", escape_text(d.extra.trim())));
+    }
+    vec![(at, new)]
+}
+
+/// The whitespace the root's children start their lines with.
+fn indent_of_children(root: Node) -> String {
+    let first = root.first_child().and_then(|n| n.text()).unwrap_or("");
+    if first.trim().is_empty() && first.contains('\n') { first.rsplit('\n').next().unwrap_or("").to_owned() } else { "  ".to_owned() }
+}
+
+fn escape_text(css: &str) -> String {
+    css.replace('&', "&amp;").replace('<', "&lt;")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PLAIN: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#fafafb"/>
+  <g id="logo">
+    <path d="M20 20h24v24z" style="fill:#3584e4;opacity:1"/>
+    <circle cx="32" cy="32" r="4" fill="#ffffff" fill-opacity=".3"/>
+  </g>
+</svg>
+"##;
+
+    fn text(bytes: Vec<u8>) -> String {
+        String::from_utf8(bytes).unwrap()
+    }
+
+    #[test]
+    fn lists_shapes_and_groups() {
+        let s = read(PLAIN.as_bytes()).unwrap();
+        let tags: Vec<_> = s.shapes.iter().map(|s| (s.tag.as_str(), s.depth, s.fill.as_deref())).collect();
+        assert_eq!(tags, [("rect", 0, Some("#fafafb")), ("g", 0, None), ("path", 1, Some("#3584e4")), ("circle", 1, Some("#ffffff"))]);
+        assert_eq!(s.shapes[1].name.as_deref(), Some("logo"));
+        assert!(!s.is_marked() && s.sheet.is_none());
+        assert_eq!(problems(PLAIN.as_bytes()).unwrap(), [SchemeProblem::NotMarked]);
+    }
+
+    #[test]
+    fn marking_changes_only_the_shapes_and_the_sheet() {
+        let once = text(mark(PLAIN.as_bytes(), &[0], Some(ColorRole::Background)).unwrap());
+        let twice = text(mark(once.as_bytes(), &[1], Some(ColorRole::Accent)).unwrap());
+        assert_eq!(
+            twice,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">
+  <style type="text/css" id="current-color-scheme">
+    .ColorScheme-Background { color:#fafafb; }
+    .ColorScheme-Accent { color:#3584e4; }
+  </style>
+  <rect class="ColorScheme-Background" style="fill:currentColor" x="4" y="4" width="56" height="56" rx="14"/>
+  <g id="logo">
+    <path class="ColorScheme-Accent" d="M20 20h24v24z" style="opacity:1;fill:currentColor"/>
+    <circle cx="32" cy="32" r="4" fill="#ffffff" fill-opacity=".3"/>
+  </g>
+</svg>
+"##
+        );
+        let s = read(twice.as_bytes()).unwrap();
+        assert_eq!(s.roles(), [ColorRole::Background, ColorRole::Accent].into());
+        assert!(s.shapes[0].follows() && s.shapes[2].follows() && !s.shapes[3].follows());
+        // The first color seen for a role stays its color in the file.
+        assert_eq!(s.sheet.unwrap()[&ColorRole::Accent], "#3584e4");
+        assert_eq!(problems(twice.as_bytes()).unwrap(), []);
+    }
+
+    #[test]
+    fn taking_marks_away_brings_the_colors_back_and_the_sheet_goes() {
+        let marked = text(mark(PLAIN.as_bytes(), &[0], Some(ColorRole::Background)).unwrap());
+        let plain = text(mark(marked.as_bytes(), &[0], None).unwrap());
+        assert!(!plain.contains(SHEET) && !plain.contains("ColorScheme"), "{plain}");
+        assert!(plain.contains(r#"<rect style="fill:#fafafb" x="4""#), "{plain}");
+        assert_eq!(read(plain.as_bytes()).unwrap().shapes[0].fill.as_deref(), Some("#fafafb"));
+        // A role that is still used keeps its color.
+        let two = text(mark(PLAIN.as_bytes(), &[0, 2], Some(ColorRole::Accent)).unwrap());
+        let one = text(mark(two.as_bytes(), &[2], None).unwrap());
+        assert!(one.contains(".ColorScheme-Accent { color:#fafafb; }") && one.contains("fill:#fafafb"), "{one}");
+    }
+
+    #[test]
+    fn strokes_and_other_rules() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg"><style id="current-color-scheme">.ColorScheme-Text{color:#232629}.x{fill:red}</style><path class="x" d="M0 0h4"/><path d="M0 0h8" fill="none" stroke="#232629"/></svg>"##;
+        let s = read(svg.as_bytes()).unwrap();
+        assert!(s.extra_rules);
+        assert_eq!(s.shapes[0].fill.as_deref(), Some("red"));
+        let marked = text(mark(svg.as_bytes(), &[1], Some(ColorRole::Text)).unwrap());
+        assert!(marked.contains(r#"<path class="ColorScheme-Text" style="stroke:currentColor" d="M0 0h8" fill="none"/>"#), "{marked}");
+        // The other rule still styles its shape, from a sheet of its own.
+        assert!(marked.contains(r#"<style type="text/css">.x {fill:red}</style>"#), "{marked}");
+        assert_eq!(read(marked.as_bytes()).unwrap().shapes[0].fill.as_deref(), Some("red"));
+        assert!(!read(marked.as_bytes()).unwrap().extra_rules);
+        assert_eq!(problems(marked.as_bytes()).unwrap(), [SchemeProblem::FixedColors(vec!["red".into()])]);
+    }
+
+    #[test]
+    fn problems_are_found() {
+        let no_sheet = r##"<svg xmlns="http://www.w3.org/2000/svg"><path class="ColorScheme-Accent" style="fill:currentColor" d="M0 0h4"/><path fill="#123456" d="M0 0h4"/><path fill="#000" opacity=".2" d="M0 0h4"/></svg>"##;
+        assert_eq!(problems(no_sheet.as_bytes()).unwrap(), [SchemeProblem::NoSheet, SchemeProblem::FixedColors(vec!["#123456".into()])]);
+        let missing = no_sheet.replace("<path class", r#"<style id="current-color-scheme">.ColorScheme-Text{color:#000}</style><path class"#);
+        assert_eq!(problems(missing.as_bytes()).unwrap()[0], SchemeProblem::MissingColor(ColorRole::Accent));
+    }
+
+    #[test]
+    fn recoloring_swaps_the_sheet() {
+        let marked = mark(PLAIN.as_bytes(), &[0, 2], Some(ColorRole::Accent)).unwrap();
+        let dark = text(recolor(&marked, &Palette::dark("#e62d42")).unwrap());
+        assert!(dark.contains(".ColorScheme-Accent { color:#e62d42; }") && dark.contains(".ColorScheme-Background { color:#222226; }"));
+        assert!(recolor(PLAIN.as_bytes(), &Palette::dark("#e62d42")).is_none());
+        let red = with_accent(&text(marked), "#e62d42").unwrap();
+        assert!(red.contains(".ColorScheme-Accent { color:#e62d42; }"), "{red}");
+    }
+
+    #[test]
+    fn a_gradient_keeps_its_middle_color() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><defs><linearGradient id="a"><stop stop-color="#111"/><stop offset="1" style="stop-color:#2a2a2e"/></linearGradient><linearGradient id="b" xlink:href="#a"/></defs><rect fill="url(#b)" width="4" height="4"/></svg>"##;
+        let marked = text(mark(svg.as_bytes(), &[0], Some(ColorRole::Background)).unwrap());
+        assert!(marked.contains(".ColorScheme-Background { color:#2a2a2e; }"), "{marked}");
+    }
+
+    #[test]
+    fn packed_drawings_stay_packed() {
+        let packed = encode(PLAIN.to_owned(), true);
+        let marked = mark(&packed, &[0], Some(ColorRole::Background)).unwrap();
+        assert!(marked.starts_with(&[0x1f, 0x8b]));
+        assert!(decode(&marked).unwrap().0.contains(SHEET));
+        assert_eq!(shapes_with_color(&packed, "#3584E4").unwrap(), [2]);
+    }
+}

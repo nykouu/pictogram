@@ -95,14 +95,17 @@ fn adwair_lightest(name: &str, accent: &str) -> Option<&'static str> {
 /// Draws `svg` in an accent. `name` is the icon's own name; `app` says whether
 /// it is an app icon, which some accents treat differently from folders.
 pub fn recolor(svg: &str, rule: AccentRule, accent: &Accent, name: &str, app: bool) -> String {
-    match rule {
-        AccentRule::Off => svg.to_owned(),
+    let main = if app { accent.app_main } else { accent.main };
+    let drawn = match rule {
+        AccentRule::Off => return svg.to_owned(),
         AccentRule::Hue(range) => shift_hues(svg, range, accent, name),
         AccentRule::Swap => {
-            let (main, light) = if app { (accent.app_main, accent.app_light) } else { (accent.main, accent.light) };
+            let light = if app { accent.app_light } else { accent.light };
             swap(svg, main, light)
         }
-    }
+    };
+    // Shapes marked as the accent show this one where nothing recolors them.
+    crate::scheme::with_accent(&drawn, main).unwrap_or(drawn)
 }
 
 /// The colors of a drawing in order of appearance, as `#rrggbb`.

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
-use pictogram_core::{AccentRule, STANDARD_CURSORS, Background, BuildSide, Drawing, HueRange, ExportOptions, IconId, LayoutKind, Pack, Recipe, Side, View};
+use pictogram_core::{AccentRule, ColorRole, STANDARD_CURSORS, Background, BuildSide, Drawing, HueRange, ExportOptions, IconId, LayoutKind, Pack, Recipe, Side, View};
 
 /// Inspect, edit and export Linux icon packs
 #[derive(Parser)]
@@ -81,6 +81,48 @@ enum Command {
         #[arg(long, default_value_t = 40.0)]
         saturation: f64,
     },
+    /// List an icon's shapes and the desktop colors they take
+    Shapes {
+        pack: PathBuf,
+        icon: String,
+        #[arg(long)]
+        dark: bool,
+    },
+    /// Give shapes a desktop color, such as accent or backdrop, or none to take it away
+    Mark {
+        pack: PathBuf,
+        icon: String,
+        #[arg(value_parser = role)]
+        role: RoleArg,
+        /// Numbers from `shapes`. A group stands for the shapes in it
+        #[arg(required = true)]
+        shapes: Vec<usize>,
+        #[arg(long)]
+        dark: bool,
+    },
+    /// Give every shape of one color a desktop color
+    ColorRole {
+        pack: PathBuf,
+        icon: String,
+        color: String,
+        #[arg(value_parser = role)]
+        role: RoleArg,
+        #[arg(long)]
+        dark: bool,
+    },
+    /// List icons that don't follow the desktop's colors yet, and why
+    SchemeCheck {
+        pack: PathBuf,
+        /// Leave out icons that only have no marks yet
+        #[arg(long)]
+        marked_only: bool,
+    },
+    /// Say in index.theme whether the icons take the desktop's colors
+    FollowsColorScheme {
+        pack: PathBuf,
+        #[arg(value_parser = clap::builder::BoolishValueParser::new())]
+        on: bool,
+    },
     /// List the cursors and their names
     Cursors {
         pack: PathBuf,
@@ -138,6 +180,18 @@ enum Command {
         #[arg(long)]
         cursor_theme: bool,
     },
+}
+
+/// A desktop color, or none.
+#[derive(Clone)]
+struct RoleArg(Option<ColorRole>);
+
+fn role(text: &str) -> Result<RoleArg, String> {
+    if text.eq_ignore_ascii_case("none") {
+        return Ok(RoleArg(None));
+    }
+    let names: Vec<_> = ColorRole::ALL.iter().map(|r| r.name()).collect();
+    ColorRole::from_name(text).map(|r| RoleArg(Some(r))).ok_or_else(|| format!("use none or one of {}", names.join(", ")))
 }
 
 fn point(text: &str) -> Result<(f64, f64), String> {
@@ -252,6 +306,56 @@ fn main() -> Result<()> {
             pack.set_accent_rule(&id, rule)?;
             save(&mut pack)?;
         }
+        Command::Shapes { pack, icon, dark } => {
+            let pack = Pack::open(pack)?;
+            let (id, _) = find(&pack, &icon)?;
+            let scheme = pack.color_scheme(&id, side(dark))?;
+            for shape in &scheme.shapes {
+                let paints: Vec<String> = [("fill", &shape.fill), ("stroke", &shape.stroke)].iter().filter_map(|(k, v)| Some(format!("{k} {}", v.as_ref()?))).collect();
+                let role = shape.role.map_or(String::new(), |r| format!("[{}] ", r.name()));
+                let name = shape.name.as_deref().map_or(String::new(), |n| format!(" {n}"));
+                println!("{:>3}  {}{}{name}  {role}{}", shape.index, "  ".repeat(shape.depth), shape.tag, paints.join(", "));
+            }
+            match &scheme.sheet {
+                Some(colors) => println!("colors: {}", colors.iter().map(|(r, c)| format!("{} {c}", r.name())).collect::<Vec<_>>().join(", ")),
+                None => println!("no color sheet"),
+            }
+        }
+        Command::Mark { pack, icon, role: RoleArg(role), shapes, dark } => {
+            let mut pack = Pack::open(pack)?;
+            let (id, _) = find(&pack, &icon)?;
+            pack.mark_shapes(&id, side(dark), &shapes, role)?;
+            save(&mut pack)?;
+        }
+        Command::ColorRole { pack, icon, color, role: RoleArg(role), dark } => {
+            let mut pack = Pack::open(pack)?;
+            let (id, _) = find(&pack, &icon)?;
+            let Some(role) = role else { anyhow::bail!("give a role; to take marks away, use mark with none") };
+            let n = pack.color_to_role(&id, side(dark), &color, role)?;
+            save(&mut pack)?;
+            println!("{n} shapes are {} now", role.name());
+        }
+        Command::SchemeCheck { pack, marked_only } => {
+            let pack = Pack::open(pack)?;
+            let view = pack.light_view();
+            let mut ok = 0;
+            for d in pack.drawings().iter().filter(|d| !d.id.dir.contains("symbolic")) {
+                let Some(problems) = pack.scheme_problems(&d.id, &view) else { continue };
+                let problems: Vec<_> = problems.iter().filter(|p| !(marked_only && **p == pictogram_core::SchemeProblem::NotMarked)).collect();
+                if problems.is_empty() {
+                    ok += 1;
+                }
+                for p in problems {
+                    println!("{}\t{}", d.id, p.text());
+                }
+            }
+            println!("{ok} icons follow the desktop's colors");
+        }
+        Command::FollowsColorScheme { pack, on } => {
+            let mut pack = Pack::open(pack)?;
+            pack.set_follows_color_scheme(on)?;
+            save(&mut pack)?;
+        }
         Command::Cursors { pack, missing } => {
             let pack = Pack::open(pack)?;
             if missing {
@@ -331,6 +435,10 @@ fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn side(dark: bool) -> Side {
+    if dark { Side::Dark } else { Side::Light }
 }
 
 fn find(pack: &Pack, name: &str) -> Result<(IconId, Drawing)> {

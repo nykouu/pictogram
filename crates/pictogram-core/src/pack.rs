@@ -3,12 +3,12 @@ use std::{
     fs,
     io::Write,
     path::{Path, PathBuf},
-    sync::{atomic::{AtomicU64, Ordering}, Arc},
+    sync::{atomic::{AtomicU64, Ordering}, Arc, Mutex},
     time::SystemTime,
 };
 
 use crate::{
-    error::IoContext, find_accent, recolor::{self, AccentRule}, settings::{Planned, Settings, SETTINGS_FILE}, tree::Tree, Error, BuildSide, Composer, IconId, IndexTheme, Layer, Recipe, Template, Layout, Node, Resolution, Result, Role, Variant, View,
+    error::IoContext, find_accent, recolor::{self, AccentRule}, scheme::{self, ColorRole, Scheme, SchemeProblem}, settings::{Planned, Settings, SETTINGS_FILE}, tree::Tree, Error, BuildSide, Composer, IconId, IndexTheme, Layer, Recipe, Template, Layout, Node, Resolution, Result, Role, Variant, View,
 };
 
 /// Where backgrounds are looked for: one's own first, then Adwair's place.
@@ -110,6 +110,28 @@ pub struct Pack {
     pending: BTreeMap<String, Pending>,
     undo: Vec<Step>,
     redo: Vec<Step>,
+    /// What each drawing lacks to follow the desktop's colors, by file. Shared
+    /// by copies, since it is keyed by what the file holds.
+    schemes: Arc<Mutex<SchemeCache>>,
+}
+
+type SchemeCache = HashMap<String, (Seen, Vec<SchemeProblem>)>;
+
+/// What a file held when it was looked at.
+#[derive(Clone)]
+enum Seen {
+    Memory(Arc<[u8]>),
+    Disk(Fingerprint),
+}
+
+impl PartialEq for Seen {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Memory(a), Self::Memory(b)) => Arc::ptr_eq(a, b),
+            (Self::Disk(a), Self::Disk(b)) => a == b,
+            _ => false,
+        }
+    }
 }
 
 impl Pack {
@@ -117,7 +139,7 @@ impl Pack {
         let root = fs::canonicalize(root.as_ref()).at(root.as_ref())?;
         let tree = Tree::scan(&root)?;
         let (layout, index) = Layout::detect(&root, &tree)?;
-        Ok(Self { root, tree, layout, index, pending: BTreeMap::new(), undo: Vec::new(), redo: Vec::new() })
+        Ok(Self { root, tree, layout, index, pending: BTreeMap::new(), undo: Vec::new(), redo: Vec::new(), schemes: Arc::default() })
     }
 
     /// Starts an empty pack in a new folder inside `dest`, with light and dark
@@ -469,6 +491,88 @@ impl Pack {
         unknown
     }
 
+    // ---- Following the desktop's colors
+
+    /// The file a side of an icon is drawn from.
+    fn drawn_from(&self, id: &IconId, side: Side) -> Result<String> {
+        let view = match side {
+            Side::Light => self.light_view(),
+            Side::Dark => self.dark_view(),
+        };
+        match view.resolve(id) {
+            Resolution::Drawing(at) => Ok(view.entries[&at].path.clone()),
+            _ => Err(Error::NoSuchIcon(id.clone())),
+        }
+    }
+
+    /// The shapes of one side of an icon and the colors they take.
+    pub fn color_scheme(&self, id: &IconId, side: Side) -> Result<Scheme> {
+        scheme::read(&self.read(&self.drawn_from(id, side)?)?)
+    }
+
+    /// Gives shapes of one side of an icon a role, or takes it away with
+    /// `None`. Accent versions are made again, as after a replace.
+    pub fn mark_shapes(&mut self, id: &IconId, side: Side, shapes: &[usize], role: Option<ColorRole>) -> Result<ReplaceReport> {
+        let before = self.read(&self.drawn_from(id, side)?)?;
+        let after = scheme::mark(&before, shapes, role)?;
+        let mut edits = Vec::new();
+        let report = self.replace_edits(id, side, &after, &mut edits)?;
+        let verb = match role {
+            Some(role) => format!("Mark {} in", role.title()),
+            None => "Unmark shapes in".to_owned(),
+        };
+        self.apply(format!("{verb} {}", report.names[0].name()), edits)?;
+        Ok(report)
+    }
+
+    /// Gives every shape of this color a role. Says how many there were.
+    pub fn color_to_role(&mut self, id: &IconId, side: Side, color: &str, role: ColorRole) -> Result<usize> {
+        let bytes = self.read(&self.drawn_from(id, side)?)?;
+        let shapes = scheme::shapes_with_color(&bytes, color)?;
+        if !shapes.is_empty() {
+            self.mark_shapes(id, side, &shapes, Some(role))?;
+        }
+        Ok(shapes.len())
+    }
+
+    /// What keeps the drawing a view shows for `id` from following the
+    /// colors. `None` for one that isn't an SVG or can't be read.
+    pub fn scheme_problems(&self, id: &IconId, view: &View) -> Option<Vec<SchemeProblem>> {
+        let Resolution::Drawing(at) = view.resolve(id) else { return None };
+        let path = view.path(&at)?;
+        let lower = path.to_ascii_lowercase();
+        if !lower.ends_with(".svg") && !lower.ends_with(".svgz") {
+            return None;
+        }
+        let seen = match self.pending.get(path) {
+            Some(Pending { content: Some(Content::File(bytes)), .. }) => Seen::Memory(bytes.clone()),
+            _ => Seen::Disk(self.fingerprint(path)),
+        };
+        let mut cache = self.schemes.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((known, problems)) = cache.get(path) {
+            if *known == seen {
+                return Some(problems.clone());
+            }
+        }
+        let problems = scheme::problems(&self.read(path).ok()?).ok()?;
+        cache.insert(path.to_owned(), (seen, problems.clone()));
+        Some(problems)
+    }
+
+    /// Whether `index.theme` tells KDE that the icons take the desktop's colors.
+    pub fn follows_color_scheme(&self) -> bool {
+        self.index.get("FollowsColorScheme").is_some_and(|v| v.eq_ignore_ascii_case("true"))
+    }
+
+    pub fn set_follows_color_scheme(&mut self, on: bool) -> Result<()> {
+        if on == self.follows_color_scheme() {
+            return Ok(());
+        }
+        let text = self.index.with_key("FollowsColorScheme", on.then_some("true"));
+        let label = if on { "Follow color scheme" } else { "Stop following color scheme" };
+        self.apply(label.to_owned(), vec![(self.layout.index_path.clone(), Some(Content::File(text.into_bytes().into())))])
+    }
+
     /// The copy that Adwair's generator starts from, beside the accent folders.
     fn generator_source(&self, id: &IconId) -> Option<String> {
         self.dark_path(id).ok()?;
@@ -720,6 +824,14 @@ impl Pack {
 
     fn stage(&mut self, path: &str, content: Option<Content>) -> Result<()> {
         self.tree.set(path, content.as_ref().map(Content::node));
+        // The pack reads its index once, so a change to it is read here.
+        if path == self.layout.index_path {
+            if let Some(Content::File(bytes)) = &content {
+                if let Ok(index) = IndexTheme::parse(String::from_utf8_lossy(bytes).into_owned()) {
+                    self.index = index;
+                }
+            }
+        }
         match self.pending.get_mut(path) {
             Some(p) => p.content = content,
             None => {

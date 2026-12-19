@@ -102,23 +102,29 @@ impl IndexTheme {
         if self.get("FollowsColorScheme").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
             return self.clone();
         }
+        Self { text: self.with_key("FollowsColorScheme", Some("true")) }
+    }
+
+    /// The same file with a key of `[Icon Theme]` set, or taken away with
+    /// `None`. Nothing else changes.
+    pub(crate) fn with_key(&self, key: &str, value: Option<&str>) -> String {
         let mut text = String::new();
         let mut in_theme = false;
         for line in self.text.split_inclusive('\n') {
             let t = line.trim();
-            if in_theme && t.split_once('=').is_some_and(|(k, _)| k.trim() == "FollowsColorScheme") {
+            if in_theme && t.split_once('=').is_some_and(|(k, _)| k.trim() == key) {
                 continue;
             }
             text.push_str(line);
             if t.starts_with('[') {
                 in_theme = t == "[Icon Theme]";
-                if in_theme {
+                if let Some(value) = value.filter(|_| in_theme) {
                     text.push_str(if line.ends_with('\n') { "" } else { "\n" });
-                    text.push_str("FollowsColorScheme=true\n");
+                    text.push_str(&format!("{key}={value}\n"));
                 }
             }
         }
-        Self { text }
+        text
     }
 
     /// The same file with another theme name. Nothing else changes.

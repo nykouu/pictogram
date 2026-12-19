@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use adw::subclass::prelude::*;
 use gtk::{gio, glib, prelude::*};
-use pictogram_core::{Drawing, IconId, Pack, Source};
+use pictogram_core::{Drawing, IconId, Pack, SchemeProblem, Source};
 use std::cell::RefCell;
 
 use crate::sandbox;
@@ -93,6 +93,10 @@ pub struct Entry {
     pub built: bool,
     /// Other folders that hold the same icon at another size.
     pub other_sizes: Vec<IconId>,
+    /// What keeps it from following the desktop's colors, when the pack says
+    /// its icons do, each with whether it is in the dark version. `None` when
+    /// that isn't looked at.
+    pub scheme: Option<Vec<(bool, SchemeProblem)>>,
     search: String,
 }
 
@@ -103,6 +107,11 @@ impl Entry {
 
     pub fn names(&self) -> usize {
         self.aliases.len() + 1
+    }
+
+    /// It needs work before it follows the desktop's colors.
+    pub fn needs_scheme_work(&self) -> bool {
+        self.in_pack() && self.scheme.as_ref().is_some_and(|p| !p.is_empty())
     }
 
     pub fn matches(&self, query: &str) -> bool {
@@ -197,6 +206,7 @@ fn home_for(pack: &Pack, category: Category) -> Option<String> {
 
 pub fn build(pack: &Pack, apps: &InstalledApps) -> Vec<Entry> {
     let (light, dark) = (pack.light_view(), pack.dark_view());
+    let checks = pack.follows_color_scheme();
     let unsaved = pack.unsaved();
     let built = pack.built();
     let is_unsaved = |view: &pictogram_core::View, id: &IconId| view.path(id).is_some_and(|p| unsaved.contains(p));
@@ -231,7 +241,17 @@ pub fn build(pack: &Pack, apps: &InstalledApps) -> Vec<Entry> {
                 search.push(' ');
                 search.push_str(&id.name().to_lowercase());
             }
+            let scheme = (checks && category != Category::Symbolic).then(|| {
+                let mut all: Vec<_> = pack.scheme_problems(&drawing.id, &light)?.into_iter().map(|p| (false, p)).collect();
+                // The dark version is a drawing of its own, when there is one.
+                if pack.source(&drawing.id, &dark).is_some() && pack.source(&drawing.id, &dark) != pack.source(&drawing.id, &light) {
+                    all.extend(pack.scheme_problems(&drawing.id, &dark).unwrap_or_default().into_iter().map(|p| (true, p)));
+                }
+                Some(all)
+            });
+            let scheme = scheme.flatten();
             Entry {
+                scheme,
                 light: pack.source(&drawing.id, &light),
                 dark: match pack.source(&drawing.id, &dark) {
                     Some(source) => DarkSide::Own(source),
@@ -271,6 +291,7 @@ pub fn build(pack: &Pack, apps: &InstalledApps) -> Vec<Entry> {
             follows_accent: false,
             built: false,
             other_sizes: Vec::new(),
+            scheme: None,
             search: format!("{} {}", title.to_lowercase(), icon.to_lowercase()),
         }));
     }
@@ -332,6 +353,19 @@ impl IconItem {
     }
 }
 
+thread_local! {
+    static PREVIEW_ACCENT: std::cell::Cell<&'static str> = const { std::cell::Cell::new("#3584e4") };
+}
+
+/// The accent that icons following the desktop's colors are shown in.
+pub fn preview_accent() -> &'static str {
+    PREVIEW_ACCENT.with(std::cell::Cell::get)
+}
+
+pub fn set_preview_accent(color: &'static str) {
+    PREVIEW_ACCENT.with(|a| a.set(color));
+}
+
 /// The picture for one side of an entry, ready to draw.
 pub fn picture(entry: &Entry, dark: bool) -> Option<(Source, crate::render::Ink)> {
     use crate::render::Ink;
@@ -343,7 +377,7 @@ pub fn picture(entry: &Entry, dark: bool) -> Option<(Source, crate::render::Ink)
     let ink = match (entry.category, dark) {
         (Category::Symbolic, false) => Ink::Symbolic("#2e3436"),
         (Category::Symbolic, true) => Ink::Symbolic("#ffffff"),
-        _ => Ink::AsDrawn,
+        _ => Ink::Scheme { dark, accent: preview_accent() },
     };
     Some((source, ink))
 }

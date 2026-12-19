@@ -148,6 +148,11 @@ impl Tile {
         }
     }
 
+    /// Draws again, as after the preview accent changed.
+    pub fn refresh(&self) {
+        self.update();
+    }
+
     fn update(&self) {
         let imp = self.imp();
         let Some(item) = imp.item.borrow().as_ref().map(|(item, _)| item.clone()) else { return };

@@ -41,6 +41,8 @@ mod imp {
         pub accent_list: gtk::ListBox,
         pub names: adw::PreferencesGroup,
         pub name_list: gtk::ListBox,
+        pub scheme: adw::PreferencesGroup,
+        pub scheme_list: gtk::ListBox,
         pub count: gtk::Label,
         pub item: RefCell<Option<(IconItem, glib::SignalHandlerId)>>,
         pub apps: RefCell<InstalledApps>,
@@ -73,6 +75,8 @@ mod imp {
                 accent: adw::ActionRow::builder().title("Accent Color").activatable(true).action_name("win.accent").build(),
                 accent_list: gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build(),
                 names: adw::PreferencesGroup::builder().title("Names").build(),
+                scheme: adw::PreferencesGroup::builder().title("Color Scheme").build(),
+                scheme_list: gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build(),
                 name_list: gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build(),
                 count: gtk::Label::builder().css_classes(["dim-label", "numeric"]).build(),
                 item: RefCell::default(),
@@ -178,6 +182,7 @@ impl Details {
         imp.accent.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
         imp.accent_list.append(&imp.accent);
         imp.names.add(&imp.name_list);
+        imp.scheme.add(&imp.scheme_list);
         let suffix = gtk::Box::builder().spacing(6).build();
         suffix.append(&imp.count);
         suffix.append(
@@ -211,6 +216,7 @@ impl Details {
         page.append(&heading);
         page.append(&buttons);
         page.append(&imp.accent_list);
+        page.append(&imp.scheme);
         page.append(&imp.names);
         let scroller = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&page).build();
         let nothing = gtk::Label::builder().label("No Icon Selected").css_classes(["dim-label"]).build();
@@ -248,6 +254,11 @@ impl Details {
     fn wants_dark(&self, half: bool) -> bool {
         let item = self.imp().item.borrow();
         half && item.as_ref().is_some_and(|(i, _)| i.entry().dark != DarkSide::Shared)
+    }
+
+    /// Draws the icon again, as after the preview accent changed.
+    pub fn refresh(&self) {
+        self.update();
     }
 
     fn update(&self) {
@@ -304,6 +315,27 @@ impl Details {
             (false, false) => "Put a logo on a background",
         });
         imp.accent.set_subtitle(if entry.follows_accent { "Changes with the accent" } else { "Same in every accent" });
+        imp.scheme.set_visible(entry.in_pack() && entry.scheme.is_some());
+        imp.scheme_list.remove_all();
+        let problems = entry.scheme.clone().unwrap_or_default();
+        if problems.is_empty() {
+            let row = adw::ActionRow::builder().title("Takes the desktop’s colors").build();
+            row.add_prefix(&gtk::Image::from_icon_name("object-select-symbolic"));
+            imp.scheme_list.append(&row);
+        }
+        for (dark, problem) in problems {
+            let (title, subtitle) = match &problem {
+                pictogram_core::SchemeProblem::NotMarked => ("Not Marked", problem.text()),
+                pictogram_core::SchemeProblem::NoSheet => ("No Color Sheet", problem.text()),
+                pictogram_core::SchemeProblem::ExtraRules => ("Other Rules in the Color Sheet", problem.text()),
+                pictogram_core::SchemeProblem::MissingColor(_) => ("Missing Color", problem.text()),
+                pictogram_core::SchemeProblem::FixedColors(_) => ("Fixed Colors", problem.text()),
+            };
+            let title = if dark { format!("Dark Version: {title}") } else { title.to_owned() };
+            let row = adw::ActionRow::builder().title(title).subtitle(glib::markup_escape_text(&subtitle)).subtitle_lines(0).build();
+            row.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
+            imp.scheme_list.append(&row);
+        }
         imp.names.set_visible(entry.in_pack());
         imp.count.set_label(&entry.names().to_string());
         imp.name_list.remove_all();

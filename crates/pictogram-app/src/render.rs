@@ -9,7 +9,7 @@ use std::{
 };
 
 use gtk::{gdk, gio, glib, prelude::*};
-use pictogram_core::Source;
+use pictogram_core::{scheme, Palette, Source};
 
 use crate::icon_image::IconImage;
 
@@ -19,6 +19,9 @@ pub enum Ink {
     AsDrawn,
     /// Symbolic icons take the color of the text around them.
     Symbolic(&'static str),
+    /// Shapes marked with the desktop's colors take a light or dark style's
+    /// colors and this accent, as on KDE. Others stay as drawn.
+    Scheme { dark: bool, accent: &'static str },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -174,10 +177,16 @@ impl Renderer {
 }
 
 fn draw(request: &Request) -> Option<Pixels> {
-    let bytes = match &request.source {
+    let mut bytes = match &request.source {
         Source::Disk(path) => fs::read(path).ok()?,
         Source::Memory(bytes) => bytes.to_vec(),
     };
+    if let Ink::Scheme { dark, accent } = request.ink {
+        let palette = if dark { Palette::dark(accent) } else { Palette::light(accent) };
+        if let Some(recolored) = scheme::recolor(&bytes, &palette) {
+            bytes = recolored;
+        }
+    }
     let size = request.pixels;
     let mut surface = cairo::ImageSurface::create(cairo::Format::ARgb32, size, size).ok()?;
     {

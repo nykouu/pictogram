@@ -29,6 +29,7 @@ enum Section {
     Category(Category),
     Cursors,
     NoDark,
+    ColorScheme,
     NotCovered,
     MissingCursors,
     Unsaved,
@@ -39,6 +40,7 @@ impl Section {
         match self {
             Self::Category(c) => c.title(),
             Self::NoDark => "No Dark Version",
+            Self::ColorScheme => "Color Scheme",
             Self::NotCovered => "Missing Icons",
             Self::Cursors => "Cursors",
             Self::MissingCursors => "Missing Cursors",
@@ -50,6 +52,7 @@ impl Section {
         match self {
             Self::Category(c) => c.icon(),
             Self::NoDark => "weather-clear-night-symbolic",
+            Self::ColorScheme => "preferences-color-symbolic",
             Self::NotCovered => "dialog-question-symbolic",
             Self::Cursors => "input-mouse-symbolic",
             Self::MissingCursors => "input-mouse-symbolic",
@@ -61,6 +64,7 @@ impl Section {
         match self {
             Self::Category(c) => entry.category == c && entry.in_pack(),
             Self::NoDark => entry.dark == DarkSide::Missing && entry.in_pack(),
+            Self::ColorScheme => entry.needs_scheme_work(),
             Self::NotCovered => !entry.in_pack(),
             Self::Unsaved => entry.unsaved,
             Self::Cursors | Self::MissingCursors => false,
@@ -136,6 +140,8 @@ mod imp {
         pub show_dark: TemplateChild<gtk::ToggleButton>,
         #[template_child]
         pub grid_pages: TemplateChild<gtk::Stack>,
+        #[template_child]
+        pub accent_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
         pub scroller: TemplateChild<gtk::ScrolledWindow>,
         #[template_child]
@@ -297,6 +303,25 @@ impl Window {
                     }
                 })
                 .build(),
+            gio::ActionEntry::builder("follows-color-scheme")
+                .state(false.to_variant())
+                .activate(|w: &Self, action, _| {
+                    let on = !action.state().and_then(|s| s.get::<bool>()).unwrap_or(false);
+                    let done = if on { "Icons follow the color scheme" } else { "Icons keep their own colors" };
+                    w.change(|pack| pack.set_follows_color_scheme(on), done, None);
+                })
+                .build(),
+            gio::ActionEntry::builder("preview-accent")
+                .parameter_type(Some(glib::VariantTy::STRING))
+                .state("#3584e4".to_variant())
+                .activate(|w: &Self, action, color| {
+                    let Some(color) = color.and_then(|c| c.str()).map(str::to_owned) else { return };
+                    let Some(accent) = pictogram_core::ACCENTS.iter().find(|a| a.main == color) else { return };
+                    action.set_state(&color.to_variant());
+                    catalog::set_preview_accent(accent.main);
+                    w.redraw_tiles();
+                })
+                .build(),
             gio::ActionEntry::builder("svg-editor")
                 .parameter_type(Some(glib::VariantTy::STRING))
                 .state(editing::choice().to_variant())
@@ -309,6 +334,15 @@ impl Window {
                 })
                 .build(),
         ]);
+        let accents = gio::Menu::new();
+        for accent in pictogram_core::ACCENTS {
+            let mut chars = accent.name.chars();
+            let label: String = chars.next().into_iter().flat_map(char::to_uppercase).chain(chars).collect();
+            let item = gio::MenuItem::new(Some(&label), None);
+            item.set_action_and_target_value(Some("win.preview-accent"), Some(&accent.main.to_variant()));
+            accents.append_item(&item);
+        }
+        self.imp().accent_button.set_menu_model(Some(&accents));
         let shortcuts = gtk::Builder::from_string(include_str!("shortcuts.ui"));
         self.set_help_overlay(shortcuts.object::<gtk::ShortcutsWindow>("help_overlay").as_ref());
     }
@@ -733,6 +767,14 @@ impl Window {
             name => name.to_owned(),
         };
         imp.sidebar_page.set_title(&name);
+        // Icons that follow the color scheme first show in the pack's own accent.
+        if !reload {
+            let own = pack.browse_variant().accent.and_then(|a| pictogram_core::find_accent(&a)).unwrap_or(&pictogram_core::ACCENTS[0]);
+            catalog::set_preview_accent(own.main);
+            if let Some(action) = self.lookup_action("preview-accent").and_downcast::<gio::SimpleAction>() {
+                action.set_state(&own.main.to_variant());
+            }
+        }
         self.set_title(Some(&format!("{name} – Pictogram")));
         imp.details.set_apps(apps.clone());
         imp.apps.replace(apps);
@@ -875,7 +917,7 @@ impl Window {
         let all = Category::ALL
             .into_iter()
             .map(Section::Category)
-            .chain([Section::Cursors, Section::NoDark, Section::NotCovered, Section::MissingCursors, Section::Unsaved]);
+            .chain([Section::Cursors, Section::NoDark, Section::ColorScheme, Section::NotCovered, Section::MissingCursors, Section::Unsaved]);
         all.filter(has).collect()
     }
 
@@ -967,6 +1009,7 @@ impl Window {
             }
             Section::Unsaved => ("object-select-symbolic", "No Unsaved Changes", "Edited icons appear here until they are saved"),
             Section::NoDark => ("object-select-symbolic", "All Done", "Every app icon has a dark version"),
+            Section::ColorScheme => ("object-select-symbolic", "All Done", "Every icon takes the desktop’s colors"),
             Section::NotCovered => ("object-select-symbolic", "All Done", "Every installed app and common folder has an icon in this pack"),
             Section::MissingCursors => ("object-select-symbolic", "All Done", "The pack has every usual cursor"),
             Section::Cursors => ("input-mouse-symbolic", "No Cursors", ""),
@@ -976,6 +1019,12 @@ impl Window {
         imp.empty.set_title(title);
         imp.empty.set_description(Some(text).filter(|t| !t.is_empty()));
         imp.grid_pages.set_visible_child_name("empty");
+    }
+
+    /// Draws every icon again, as after the preview accent changed.
+    fn redraw_tiles(&self) {
+        self.imp().tiles.borrow_mut().retain(|t| t.upgrade().inspect(Tile::refresh).is_some());
+        self.imp().details.refresh();
     }
 
     // ---- Cursors
@@ -1624,6 +1673,12 @@ impl Window {
         imp.undo_button.set_tooltip_text(Some(&undo.map_or("Undo".to_owned(), |l| format!("Undo “{l}”"))));
         imp.redo_button.set_tooltip_text(Some(&redo.map_or("Redo".to_owned(), |l| format!("Redo “{l}”"))));
         set("save", pack.as_ref().is_some_and(Pack::is_changed));
+        let follows = pack.as_ref().is_some_and(Pack::follows_color_scheme);
+        set("follows-color-scheme", pack.is_some());
+        if let Some(action) = self.lookup_action("follows-color-scheme").and_downcast::<gio::SimpleAction>() {
+            action.set_state(&follows.to_variant());
+        }
+        imp.accent_button.set_visible(follows && !self.in_cursors());
         for name in ["reload", "close-pack", "search", "new-icon", "export"] {
             set(name, pack.is_some());
         }

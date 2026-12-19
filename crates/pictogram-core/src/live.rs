@@ -84,7 +84,7 @@ fn class_styles(doc: &Document) -> Option<Styles> {
     Some(styles)
 }
 
-fn declarations(text: &str) -> Vec<(String, String)> {
+pub(crate) fn declarations(text: &str) -> Vec<(String, String)> {
     let parts = split_outside_brackets(text, ';').into_iter().filter_map(|p| p.split_once(':'));
     parts.map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned())).collect()
 }
