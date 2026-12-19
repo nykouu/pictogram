@@ -21,7 +21,10 @@ be changed again later. Backgrounds come from `make/templates` and from a
 `ColorScheme-Background` or `ColorScheme-Accent` and filled with `currentColor`, and
 the style sheet gives each class a color. KDE swaps that sheet for the desktop's
 colors, other desktops and shells can do the same, and elsewhere the colors in the
-file show. Marked icons are shown in a light and a dark style, in an accent of your
+file show. **Color Roles** in the side pane opens an icon large: click a shape, or
+pick it from the list, and make it the backdrop, the accent, text or one of KDE's
+other colors. Clicking again goes to its group and then to what is under it. Light
+and dark drawings are marked apart, and each change can be undone. Marked icons are shown in a light and a dark style, in an accent of your
 choice. When the pack says `FollowsColorScheme=true` (**Icons Follow Color Scheme**
 in the menu), **Color Scheme** under To Do lists icons with no marks, marks without a
 style sheet, sheets with other rules in them and colors that won't follow. Accent

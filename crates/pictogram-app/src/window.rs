@@ -168,6 +168,7 @@ mod imp {
         pub cursor_selection: RefCell<Option<gtk::SingleSelection>>,
         pub cursor_tiles: RefCell<Vec<glib::WeakRef<CursorTile>>>,
         pub has_cursors: Rc<Cell<bool>>,
+        pub roles: RefCell<Option<std::rc::Weak<crate::roles_dialog::State>>>,
     }
 
     #[glib::object_subclass]
@@ -262,6 +263,7 @@ impl Window {
             entry("export", |w| w.export()),
             entry("new-icon", |w| w.build(None)),
             entry("build", |w| w.build(w.selected())),
+            entry("color-roles", |w| w.color_roles()),
         ]);
         let named = |name: &str, run: fn(&Self, IconId)| {
             gio::ActionEntry::builder(name)
@@ -905,6 +907,11 @@ impl Window {
         self.fill_cursors();
         self.add_new_sections();
         self.update_counts();
+        // An open Color Roles dialog shows the icon as it is now.
+        let roles = self.imp().roles.borrow().as_ref().and_then(std::rc::Weak::upgrade);
+        if let Some(roles) = roles {
+            roles.reload();
+        }
     }
 
     fn sections_with_icons(&self) -> Vec<Section> {
@@ -1518,6 +1525,42 @@ impl Window {
         });
     }
 
+    /// Opens the dialog for choosing which shapes take the desktop's colors.
+    fn color_roles(&self) {
+        let Some(item) = self.selected().filter(|i| can_have_roles(&i.entry())) else { return };
+        let (id, title, has_dark) = {
+            let e = item.entry();
+            (e.id.clone(), e.title.clone(), matches!(e.dark, DarkSide::Own(_)))
+        };
+        let window = self.downgrade();
+        let read = id.clone();
+        let load = Box::new(move |side| {
+            let window = window.upgrade().ok_or_else(String::new)?;
+            let pack = window.imp().pack.borrow();
+            let pack = pack.as_ref().ok_or_else(String::new)?;
+            pack.read_drawing(&read, side).map(|b| b.to_vec()).map_err(|e| sentence(&e))
+        });
+        let window = self.downgrade();
+        let shown = title.clone();
+        let mark = Box::new(move |side, shapes: &[usize], role: Option<pictogram_core::ColorRole>| {
+            let Some(window) = window.upgrade() else { return Ok(()) };
+            let result = window.imp().pack.borrow_mut().as_mut().map(|p| p.mark_shapes(&id, side, shapes, role));
+            match result {
+                Some(Ok(_)) => {
+                    window.rebuild();
+                    let what = role.map_or("its own color".to_owned(), |r| format!("the {} color", r.title().to_lowercase()));
+                    window.say_with_undo(&format!("A shape of {shown} takes {what}"));
+                    Ok(())
+                }
+                Some(Err(error)) => Err(sentence(&error)),
+                None => Ok(()),
+            }
+        });
+        let subject = crate::roles_dialog::Subject { title, has_dark, accent: catalog::preview_accent(), load, mark };
+        let state = crate::roles_dialog::show(self, subject);
+        self.imp().roles.replace(Some(state));
+    }
+
     /// Selects an icon, going to its section if the current one doesn't show it.
     fn reveal(&self, id: &IconId) {
         let imp = self.imp();
@@ -1700,6 +1743,7 @@ impl Window {
         let in_pack = selected.is_some_and(|i| i.entry().in_pack());
         set("edit", pack.is_some() && in_pack);
         set("add-name", pack.is_some() && in_pack);
+        set("color-roles", pack.is_some() && self.selected().is_some_and(|i| can_have_roles(&i.entry())));
     }
 
     // ---- Telling
@@ -1729,6 +1773,12 @@ impl Window {
         dialog.add_response("close", "Close");
         dialog.choose_future(Some(self)).await;
     }
+}
+
+/// Only SVG drawings in the pack can be marked; symbolic icons are recolored
+/// their own way.
+fn can_have_roles(entry: &Entry) -> bool {
+    entry.in_pack() && entry.category != Category::Symbolic && entry.id.file.to_ascii_lowercase().ends_with(".svg")
 }
 
 /// What to add when an icon's accent versions need a look.

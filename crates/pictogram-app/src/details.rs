@@ -37,6 +37,7 @@ mod imp {
         pub editor: gtk::MenuButton,
         pub hint: gtk::Label,
         pub build: adw::ActionRow,
+        pub roles: adw::ActionRow,
         pub accent: adw::ActionRow,
         pub accent_list: gtk::ListBox,
         pub names: adw::PreferencesGroup,
@@ -72,6 +73,7 @@ mod imp {
                 editor: gtk::MenuButton::builder().halign(gtk::Align::Center).css_classes(["flat", "caption-button"]).build(),
                 hint: wrapped().css_classes(["caption", "dim-label"]).build(),
                 build: adw::ActionRow::builder().title("Build From a Logo").activatable(true).action_name("win.build").build(),
+                roles: adw::ActionRow::builder().title("Color Roles").activatable(true).action_name("win.color-roles").build(),
                 accent: adw::ActionRow::builder().title("Accent Color").activatable(true).action_name("win.accent").build(),
                 accent_list: gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build(),
                 names: adw::PreferencesGroup::builder().title("Names").build(),
@@ -181,6 +183,8 @@ impl Details {
         imp.accent_list.append(&imp.build);
         imp.accent.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
         imp.accent_list.append(&imp.accent);
+        imp.roles.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+        imp.accent_list.append(&imp.roles);
         imp.names.add(&imp.name_list);
         imp.scheme.add(&imp.scheme_list);
         let suffix = gtk::Box::builder().spacing(6).build();
@@ -306,7 +310,14 @@ impl Details {
             n => format!("This pack has {n} more sizes of this icon. Replacing changes only this one"),
         });
 
-        imp.accent_list.set_visible(entry.can_follow_accent || app);
+        let can_mark = entry.in_pack() && entry.category != crate::catalog::Category::Symbolic && entry.id.file.to_ascii_lowercase().ends_with(".svg");
+        imp.roles.set_visible(can_mark);
+        imp.roles.set_subtitle(match &entry.scheme {
+            Some(p) if p.is_empty() => "Takes the desktop’s colors",
+            Some(p) if p.iter().any(|(_, p)| *p != pictogram_core::SchemeProblem::NotMarked) => "Marked, with things to fix",
+            _ => "Choose shapes that take the desktop’s colors",
+        });
+        imp.accent_list.set_visible(entry.can_follow_accent || app || can_mark);
         imp.accent.set_visible(entry.can_follow_accent);
         imp.build.set_visible(app);
         imp.build.set_subtitle(match (entry.built, entry.in_pack()) {

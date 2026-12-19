@@ -563,6 +563,131 @@ pub fn shapes_with_color(bytes: &[u8], color: &str) -> Result<Vec<usize>> {
     Ok(d.shapes.iter().enumerate().filter(|(_, (n, _))| SHAPES.contains(&n.tag_name().name()) && has(*n)).map(|(i, _)| i).collect())
 }
 
+// ---- Pointing at shapes
+
+/// One drawn path, and the shapes and groups it belongs to, outermost first.
+struct Hit {
+    path: resvg::tiny_skia::Path,
+    transform: resvg::tiny_skia::Transform,
+    fill: Option<resvg::tiny_skia::FillRule>,
+    stroke: Option<f32>,
+    owners: Vec<usize>,
+}
+
+/// Where a drawing's shapes are, for choosing one with the pointer.
+pub struct Picker {
+    /// The canvas, in the drawing's own pixels.
+    pub size: (f64, f64),
+    bounds: HashMap<usize, (f64, f64, f64, f64)>,
+    hits: Vec<Hit>,
+}
+
+impl Picker {
+    pub fn new(bytes: &[u8]) -> Result<Self> {
+        use resvg::usvg;
+        let (text, _) = decode(bytes)?;
+        let doc = parse(&text)?;
+        let d = Drawing::new(&text, &doc);
+        // Each shape gets an id to be found by in the drawn tree. Ones that have
+        // one keep it.
+        let mut by_id: HashMap<String, usize> = HashMap::new();
+        let mut edits = Vec::new();
+        for (index, (node, _)) in d.shapes.iter().enumerate() {
+            match node.attribute("id") {
+                Some(id) => drop(by_id.entry(id.to_owned()).or_insert(index)),
+                None => {
+                    let id = format!("pictogram-shape-{index}");
+                    let start = node.range().start + 1;
+                    let at = text[start..].find(|c: char| c.is_ascii_whitespace() || c == '/' || c == '>').map_or(start, |n| start + n);
+                    edits.push((at..at, format!(" id=\"{id}\"")));
+                    by_id.insert(id, index);
+                }
+            }
+        }
+        let tagged = String::from_utf8(finish(&text, edits, false)?).expect("it was text");
+        let image_href = usvg::ImageHrefResolver { resolve_string: Box::new(|_, _, _| None), ..Default::default() };
+        let resolvers = usvg::Resolvers { image_href };
+        let tree = usvg::Tree::from_data(tagged.as_bytes(), &usvg::Options::default(), &resolvers).map_err(|e| Error::BadSvg(e.to_string()))?;
+        let mut picker = Self { size: (f64::from(tree.size().width()), f64::from(tree.size().height())), bounds: HashMap::new(), hits: Vec::new() };
+        picker.walk(tree.root(), &by_id, &mut Vec::new());
+        Ok(picker)
+    }
+
+    fn walk(&mut self, group: &resvg::usvg::Group, by_id: &HashMap<String, usize>, owners: &mut Vec<usize>) {
+        use resvg::{tiny_skia, usvg::Node};
+        for node in group.children() {
+            let own = by_id.get(node.id()).copied().filter(|i| owners.last() != Some(i));
+            owners.extend(own);
+            match node {
+                Node::Group(g) => self.walk(g, by_id, owners),
+                Node::Path(p) if p.is_visible() => {
+                    if let Some(b) = p.abs_stroke_bounding_box().or_else(|| p.abs_bounding_box()) {
+                        let rect = (f64::from(b.x()), f64::from(b.y()), f64::from(b.width()), f64::from(b.height()));
+                        for owner in owners.iter() {
+                            let joined = match self.bounds.get(owner) {
+                                Some(&(x, y, w, h)) => {
+                                    let (x2, y2) = ((x + w).max(rect.0 + rect.2), (y + h).max(rect.1 + rect.3));
+                                    let (x1, y1) = (x.min(rect.0), y.min(rect.1));
+                                    (x1, y1, x2 - x1, y2 - y1)
+                                }
+                                None => rect,
+                            };
+                            self.bounds.insert(*owner, joined);
+                        }
+                    }
+                    let fill = p.fill().map(|f| match f.rule() {
+                        resvg::usvg::FillRule::NonZero => tiny_skia::FillRule::Winding,
+                        resvg::usvg::FillRule::EvenOdd => tiny_skia::FillRule::EvenOdd,
+                    });
+                    let stroke = p.stroke().map(|s| s.width().get());
+                    if !owners.is_empty() {
+                        self.hits.push(Hit { path: p.data().clone(), transform: p.abs_transform(), fill, stroke, owners: owners.clone() });
+                    }
+                }
+                _ => {}
+            }
+            if own.is_some() {
+                owners.pop();
+            }
+        }
+    }
+
+    /// Where a shape or group is drawn: x, y, width and height on the canvas.
+    pub fn bounds(&self, index: usize) -> Option<(f64, f64, f64, f64)> {
+        self.bounds.get(&index).copied()
+    }
+
+    /// Every shape drawn at a point of the canvas, from the top down, each
+    /// followed by the groups it is in. `reach` is how far off a point may be.
+    pub fn at(&self, x: f64, y: f64, reach: f64) -> Vec<usize> {
+        use resvg::tiny_skia::{Paint, Pixmap, Stroke, Transform};
+        let reach = reach.max(0.01) as f32;
+        // Three pixels, each `reach` wide, around the point.
+        let to_pixels = Transform::from_translate(-x as f32, -y as f32).post_scale(1.0 / reach, 1.0 / reach).post_translate(1.5, 1.5);
+        let Some(mut pixmap) = Pixmap::new(3, 3) else { return Vec::new() };
+        let paint = Paint { anti_alias: false, ..Paint::default() };
+        let mut found = Vec::new();
+        for hit in self.hits.iter().rev() {
+            pixmap.fill(resvg::tiny_skia::Color::TRANSPARENT);
+            let transform = hit.transform.post_concat(to_pixels);
+            if let Some(rule) = hit.fill {
+                pixmap.fill_path(&hit.path, &paint, rule, transform, None);
+            }
+            if let Some(width) = hit.stroke {
+                pixmap.stroke_path(&hit.path, &paint, &Stroke { width, ..Stroke::default() }, transform, None);
+            }
+            if pixmap.pixels().iter().any(|p| p.alpha() > 0) {
+                for owner in hit.owners.iter().rev() {
+                    if !found.contains(owner) {
+                        found.push(*owner);
+                    }
+                }
+            }
+        }
+        found
+    }
+}
+
 // ---- Changing
 
 /// Text to put in place of a range of the file.
@@ -946,6 +1071,17 @@ mod tests {
         let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><defs><linearGradient id="a"><stop stop-color="#111"/><stop offset="1" style="stop-color:#2a2a2e"/></linearGradient><linearGradient id="b" xlink:href="#a"/></defs><rect fill="url(#b)" width="4" height="4"/></svg>"##;
         let marked = text(mark(svg.as_bytes(), &[0], Some(ColorRole::Background)).unwrap());
         assert!(marked.contains(".ColorScheme-Background { color:#2a2a2e; }"), "{marked}");
+    }
+
+    #[test]
+    fn shapes_are_found_under_the_pointer() {
+        let picker = Picker::new(PLAIN.as_bytes()).unwrap();
+        assert_eq!(picker.size, (64.0, 64.0));
+        assert_eq!(picker.at(40.0, 30.0, 0.5), [2, 1, 0], "the logo's path, its group, the backdrop under them");
+        assert_eq!(picker.at(30.0, 40.0, 0.5), [0], "beside the triangle, the backdrop");
+        assert_eq!(picker.at(32.0, 32.0, 0.5), [3, 1, 2, 0], "the dot on top, then what is under it");
+        assert!(picker.at(1.0, 1.0, 0.5).is_empty(), "outside the rounded corner");
+        assert_eq!(picker.bounds(1), Some((20.0, 20.0, 24.0, 24.0)));
     }
 
     #[test]

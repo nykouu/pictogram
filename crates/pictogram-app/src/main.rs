@@ -9,6 +9,7 @@ mod icon_image;
 mod recent;
 mod recolor_dialog;
 mod render;
+mod roles_dialog;
 mod sandbox;
 mod tile;
 mod window;

@@ -110,6 +110,9 @@ fn breeze_icons_read_and_recolor() {
             if found.is_marked() {
                 marked += 1;
             }
+            let picker = scheme::Picker::new(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let (w, h) = picker.size;
+            let _ = picker.at(w / 2.0, h / 2.0, 0.5);
             for p in scheme::problems(&bytes).unwrap() {
                 let kind = format!("{p:?}").split('(').next().unwrap().to_owned();
                 *kinds.entry(kind).or_default() += 1;

@@ -505,6 +505,11 @@ impl Pack {
         }
     }
 
+    /// The drawing one side of an icon shows, as it is now.
+    pub fn read_drawing(&self, id: &IconId, side: Side) -> Result<Arc<[u8]>> {
+        self.read(&self.drawn_from(id, side)?)
+    }
+
     /// The shapes of one side of an icon and the colors they take.
     pub fn color_scheme(&self, id: &IconId, side: Side) -> Result<Scheme> {
         scheme::read(&self.read(&self.drawn_from(id, side)?)?)

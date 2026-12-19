@@ -31,4 +31,7 @@ flowboxchild.following { box-shadow: inset 0 0 0 2px @accent_bg_color; border-ra
 .background-grid > flowboxchild:selected { box-shadow: inset 0 0 0 3px @accent_bg_color; }
 .background-grid > flowboxchild:focus-visible { box-shadow: inset 0 0 0 3px @accent_color, inset 0 0 0 5px @window_bg_color; }
 .osd-hint { background-color: rgba(0, 0, 6, .7); color: white; border-radius: 99px; padding: 6px 14px; }
+.role-pill { font-size: smaller; font-weight: bold; padding: 2px 9px; border-radius: 99px; background-color: alpha(@accent_bg_color, .15); color: @accent_color; }
+.roles-preview { border-radius: 14px; }
+.roles-small { border-radius: 10px; }
 .own-colors { color: white; background-color: rgba(0, 0, 6, .55); border-radius: 99px; padding: 5px; }
