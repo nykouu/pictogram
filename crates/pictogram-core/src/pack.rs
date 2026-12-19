@@ -274,22 +274,38 @@ impl Pack {
     }
 
     fn replace_edits(&self, id: &IconId, side: Side, svg: &[u8], edits: &mut Vec<(String, Option<Content>)>) -> Result<ReplaceReport> {
+        let views = (self.light_view(), self.dark_view());
+        let (target, outdated_accents, accent_unmatched) = self.picture_edits(&views, id, side, svg, edits)?;
+        let drawing = self.drawings().into_iter().find(|d| d.id == target).ok_or_else(|| Error::NoSuchIcon(id.clone()))?;
+        let names = std::iter::once(drawing.id).chain(drawing.aliases).collect();
+        Ok(ReplaceReport { names, outdated_accents, accent_unmatched })
+    }
+
+    /// The edits that give a drawing a new picture, with the light and dark
+    /// views given, so that many drawings can share them. Says which drawing
+    /// it was, its accent versions that are out of date, and whether the
+    /// accent rule found nothing to change.
+    fn picture_edits(
+        &self,
+        (light, dark): &(View, View),
+        id: &IconId,
+        side: Side,
+        svg: &[u8],
+        edits: &mut Vec<(String, Option<Content>)>,
+    ) -> Result<(IconId, Vec<String>, bool)> {
         check_svg(svg)?;
-        let light = self.light_view();
         let Resolution::Drawing(target) = light.resolve(id) else { return Err(Error::NoSuchIcon(id.clone())) };
         if !target.file.to_ascii_lowercase().ends_with(".svg") {
             return Err(Error::NotAnSvgIcon(target));
         }
-        let drawing = self.drawings().into_iter().find(|d| d.id == target).ok_or_else(|| Error::NoSuchIcon(id.clone()))?;
 
         let path = match side {
             // Where the picture already is, which may be an accent layer.
             Side::Light => light.entries[&target].path.clone(),
             Side::Dark => {
                 // A dark icon can itself be a link, so write what it leads to.
-                let view = self.dark_view();
-                match view.resolve(&target) {
-                    Resolution::Drawing(at) => view.entries[&at].path.clone(),
+                match dark.resolve(&target) {
+                    Resolution::Drawing(at) => dark.entries[&at].path.clone(),
                     _ => self.dark_path(&target)?,
                 }
             }
@@ -313,9 +329,7 @@ impl Pack {
                 edits.extend(own.map(|p| (p, Some(Content::File(svg.into())))));
             }
         }
-
-        let names = std::iter::once(drawing.id).chain(drawing.aliases).collect();
-        Ok(ReplaceReport { names, outdated_accents, accent_unmatched })
+        Ok((target, outdated_accents, accent_unmatched))
     }
 
     // ---- Building from a background and a logo
@@ -500,6 +514,10 @@ impl Pack {
             Side::Light => self.light_view(),
             Side::Dark => self.dark_view(),
         };
+        Self::drawn_in(&view, id)
+    }
+
+    fn drawn_in(view: &View, id: &IconId) -> Result<String> {
         match view.resolve(id) {
             Resolution::Drawing(at) => Ok(view.entries[&at].path.clone()),
             _ => Err(Error::NoSuchIcon(id.clone())),
@@ -529,6 +547,55 @@ impl Pack {
         };
         self.apply(format!("{verb} {}", report.names[0].name()), edits)?;
         Ok(report)
+    }
+
+    /// The shapes of each icon that `matcher` finds, for the icons given. A
+    /// side without a drawing of its own is left out; so are icons where
+    /// nothing is found. `progress` hears how many icons are done.
+    pub fn find_shapes(&self, ids: &[IconId], side: Side, matcher: &scheme::Matcher, mut progress: impl FnMut(usize)) -> Vec<(IconId, Vec<usize>)> {
+        let (light, dark) = (self.light_view(), self.dark_view());
+        let view = if side == Side::Light { &light } else { &dark };
+        let mut found = Vec::new();
+        for (done, id) in ids.iter().enumerate() {
+            progress(done);
+            let Ok(path) = Self::drawn_in(view, id) else { continue };
+            // A dark side that is the light drawing isn't one of its own.
+            if side == Side::Dark && Self::drawn_in(&light, id).ok().as_ref() == Some(&path) {
+                continue;
+            }
+            let Ok(bytes) = self.read(&path) else { continue };
+            match matcher.find(&bytes) {
+                Ok(shapes) if !shapes.is_empty() => found.push((id.clone(), shapes)),
+                _ => {}
+            }
+        }
+        progress(ids.len());
+        found
+    }
+
+    /// Marks shapes in many icons as one step to undo. Says how many icons
+    /// changed.
+    pub fn mark_many(&mut self, marks: &[(IconId, Side, Vec<usize>)], role: Option<ColorRole>) -> Result<usize> {
+        let views = (self.light_view(), self.dark_view());
+        let mut edits = Vec::new();
+        let mut changed = 0;
+        for (id, side, shapes) in marks.iter().filter(|(_, _, s)| !s.is_empty()) {
+            let view = if *side == Side::Light { &views.0 } else { &views.1 };
+            let before = self.read(&Self::drawn_in(view, id)?)?;
+            let after = scheme::mark(&before, shapes, role)?;
+            if *after != *before {
+                self.picture_edits(&views, id, *side, &after, &mut edits)?;
+                changed += 1;
+            }
+        }
+        if changed > 0 {
+            let what = match role {
+                Some(role) => format!("Mark {} in", role.title()),
+                None => "Unmark shapes in".to_owned(),
+            };
+            self.apply(format!("{what} {changed} icons"), edits)?;
+        }
+        Ok(changed)
     }
 
     /// Gives every shape of this color a role. Says how many there were.

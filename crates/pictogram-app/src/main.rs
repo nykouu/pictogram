@@ -1,3 +1,4 @@
+mod batch_dialog;
 mod build_dialog;
 mod catalog;
 mod cursor_details;

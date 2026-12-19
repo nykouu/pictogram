@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
+use pictogram_core::scheme::Matcher;
 use pictogram_core::{
     AccentRule, Background, BuildSide, ColorRole, Drawing, ExportOptions, HueRange, IconId, LayoutKind, Pack, Recipe, Side, View, STANDARD_CURSORS,
 };
@@ -102,15 +103,40 @@ enum Command {
         #[arg(long)]
         dark: bool,
     },
-    /// Give every shape of one color a desktop color
+    /// Give every shape of one color a desktop color, in one icon or with --everywhere in all
     ColorRole {
         pack: PathBuf,
+        /// The icon, or anything with --everywhere
         icon: String,
         color: String,
         #[arg(value_parser = role)]
         role: RoleArg,
         #[arg(long)]
         dark: bool,
+        /// Every icon in the pack, apart from symbolic ones
+        #[arg(long)]
+        everywhere: bool,
+    },
+    /// Give a role to the same shape in every icon, matched by one icon's shape
+    MarkMatching {
+        pack: PathBuf,
+        /// The icon to take the shape from
+        icon: String,
+        /// Its number, from `shapes`
+        shape: usize,
+        #[arg(value_parser = role)]
+        role: RoleArg,
+        /// Match shapes drawn in the same place and size, not only the same geometry
+        #[arg(long)]
+        place: bool,
+        /// Only icons in folders whose path starts with this, such as apps
+        #[arg(long, default_value = "")]
+        within: String,
+        #[arg(long)]
+        dark: bool,
+        /// Show what would be marked, without changing anything
+        #[arg(long)]
+        dry_run: bool,
     },
     /// List icons that don't follow the desktop's colors yet, and why
     SchemeCheck {
@@ -330,13 +356,44 @@ fn main() -> Result<()> {
             pack.mark_shapes(&id, side(dark), &shapes, role)?;
             save(&mut pack)?;
         }
-        Command::ColorRole { pack, icon, color, role: RoleArg(role), dark } => {
+        Command::ColorRole { pack, icon, color, role: RoleArg(role), dark, everywhere } => {
+            let mut pack = Pack::open(pack)?;
+            let Some(role) = role else { anyhow::bail!("give a role; to take marks away, use mark with none") };
+            if everywhere {
+                let ids = markable(&pack, "");
+                let found = pack.find_shapes(&ids, side(dark), &Matcher::Color(color), |_| {});
+                let shapes: usize = found.iter().map(|(_, s)| s.len()).sum();
+                let marks: Vec<_> = found.into_iter().map(|(id, s)| (id, side(dark), s)).collect();
+                let icons = pack.mark_many(&marks, Some(role))?;
+                save(&mut pack)?;
+                println!("{shapes} shapes in {icons} icons are {} now", role.name());
+            } else {
+                let (id, _) = find(&pack, &icon)?;
+                let n = pack.color_to_role(&id, side(dark), &color, role)?;
+                save(&mut pack)?;
+                println!("{n} shapes are {} now", role.name());
+            }
+        }
+        Command::MarkMatching { pack, icon, shape, role: RoleArg(role), place, within, dark, dry_run } => {
             let mut pack = Pack::open(pack)?;
             let (id, _) = find(&pack, &icon)?;
-            let Some(role) = role else { anyhow::bail!("give a role; to take marks away, use mark with none") };
-            let n = pack.color_to_role(&id, side(dark), &color, role)?;
+            let bytes = pack.read_drawing(&id, side(dark))?;
+            let matcher = if place { Matcher::same_place(&bytes, shape)? } else { Matcher::same_shape(&bytes, shape)? };
+            let Some(matcher) = matcher else { anyhow::bail!("shape {shape} is a group or isn't drawn; choose one of its shapes") };
+            let ids = markable(&pack, &within);
+            let found = pack.find_shapes(&ids, side(dark), &matcher, |_| {});
+            let shapes: usize = found.iter().map(|(_, s)| s.len()).sum();
+            if dry_run {
+                for (id, s) in &found {
+                    println!("{id}\t{}", s.iter().map(usize::to_string).collect::<Vec<_>>().join(" "));
+                }
+                println!("{shapes} shapes in {} icons would be marked", found.len());
+                return Ok(());
+            }
+            let marks: Vec<_> = found.into_iter().map(|(id, s)| (id, side(dark), s)).collect();
+            let icons = pack.mark_many(&marks, role)?;
             save(&mut pack)?;
-            println!("{n} shapes are {} now", role.name());
+            println!("{shapes} shapes in {icons} icons changed");
         }
         Command::SchemeCheck { pack, marked_only } => {
             let pack = Pack::open(pack)?;
@@ -443,6 +500,12 @@ fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// SVG icons that can be marked, in folders starting with `within`.
+fn markable(pack: &Pack, within: &str) -> Vec<IconId> {
+    let ids = pack.drawings().into_iter().map(|d| d.id);
+    ids.filter(|id| !id.dir.contains("symbolic") && id.dir.starts_with(within) && id.file.to_ascii_lowercase().ends_with(".svg")).collect()
 }
 
 fn side(dark: bool) -> Side {

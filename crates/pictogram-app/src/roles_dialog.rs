@@ -17,6 +17,9 @@ const SMALL: i32 = 64;
 
 type Load = Box<dyn Fn(Side) -> Result<Vec<u8>, String>>;
 type Mark = Box<dyn Fn(Side, &[usize], Option<ColorRole>) -> Result<(), String>>;
+/// Opens the dialog for marking the same shape in other icons: the side, the
+/// drawing, the shape and what it is now.
+type Batch = Box<dyn Fn(Side, Vec<u8>, &SchemeShape)>;
 
 /// The icon to work on and how to reach the pack.
 pub struct Subject {
@@ -27,6 +30,7 @@ pub struct Subject {
     pub load: Load,
     /// Makes the change in the pack. The window then asks for [`State::reload`].
     pub mark: Mark,
+    pub batch: Batch,
 }
 
 pub struct State {
@@ -50,6 +54,7 @@ pub struct State {
     buttons: Vec<(ColorRole, gtk::Button)>,
     unmark: gtk::Button,
     more: gtk::MenuButton,
+    others: gtk::Button,
 }
 
 /// Shows the dialog. The window keeps the answer, to have it read the icon
@@ -99,12 +104,18 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject) -> Weak<State> {
     role_row.append(&linked);
     role_row.append(&more);
     role_row.append(&unmark);
+    let others = gtk::Button::builder()
+        .label("Same in Other Icons…")
+        .tooltip_text("Give this shape, or its color, a role in many icons at once")
+        .halign(gtk::Align::Start)
+        .build();
     let problems = gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["caption"]).build();
     let right = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_top(12).margin_bottom(18).margin_end(18).hexpand(true).build();
     right.append(&gtk::Label::builder().label("Shapes").xalign(0.0).css_classes(["heading"]).build());
     right.append(&scroller);
     right.append(&gtk::Label::builder().label("Color for the Chosen Shape").xalign(0.0).css_classes(["heading"]).build());
     right.append(&role_row);
+    right.append(&others);
     right.append(&problems);
 
     let body = gtk::Box::builder().spacing(18).build();
@@ -150,6 +161,14 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject) -> Weak<State> {
         buttons,
         unmark: unmark.clone(),
         more,
+        others: others.clone(),
+    });
+    let s = Rc::downgrade(&state);
+    others.connect_clicked(move |_| {
+        let Some(s) = s.upgrade() else { return };
+        let Some(index) = s.selected.get() else { return };
+        let Some(shape) = s.scheme.borrow().shapes.get(index).cloned() else { return };
+        (s.subject.batch)(s.side.get(), s.bytes.borrow().clone(), &shape);
     });
 
     let s = Rc::downgrade(&state);
@@ -321,6 +340,7 @@ impl State {
             }
         }
         self.more.set_sensitive(shape.is_some());
+        self.others.set_sensitive(shape.is_some_and(|s| !s.is_group));
         let marked =
             shape.is_some_and(|s| s.role.is_some() || (s.is_group && scheme.shapes.iter().any(|o| o.index > s.index && o.depth > s.depth && o.role.is_some())));
         self.unmark.set_sensitive(marked);
@@ -425,7 +445,7 @@ fn shape_row(shape: &SchemeShape, scheme: &Scheme) -> gtk::ListBoxRow {
 }
 
 /// An SVG drawn square, `pixels` wide.
-fn texture(svg: &[u8], pixels: i32) -> Option<gdk::Texture> {
+pub(crate) fn texture(svg: &[u8], pixels: i32) -> Option<gdk::Texture> {
     let mut surface = cairo::ImageSurface::create(cairo::Format::ARgb32, pixels, pixels).ok()?;
     {
         let cr = cairo::Context::new(&surface).ok()?;

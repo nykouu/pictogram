@@ -1553,9 +1553,66 @@ impl Window {
                 None => Ok(()),
             }
         });
-        let subject = crate::roles_dialog::Subject { title, has_dark, accent: catalog::preview_accent(), load, mark };
+        let window = self.downgrade();
+        let from = title.clone();
+        let batch = Box::new(move |side, bytes: Vec<u8>, shape: &pictogram_core::SchemeShape| {
+            if let Some(window) = window.upgrade() {
+                window.mark_in_others(&from, side, &bytes, shape);
+            }
+        });
+        let subject = crate::roles_dialog::Subject { title, has_dark, accent: catalog::preview_accent(), load, mark, batch };
         let state = crate::roles_dialog::show(self, subject);
         self.imp().roles.replace(Some(state));
+    }
+
+    /// Opens the dialog that gives the same shape, or its color, a role in
+    /// many icons.
+    fn mark_in_others(&self, title: &str, side: Side, bytes: &[u8], shape: &pictogram_core::SchemeShape) {
+        use pictogram_core::scheme::Matcher;
+        let imp = self.imp();
+        let markable: Vec<Entry> = self.items().map(|i| i.entry().clone()).filter(can_have_roles).collect();
+        let ids = |keep: &dyn Fn(&Entry) -> bool| markable.iter().filter(|e| keep(e)).map(|e| e.id.clone()).collect::<Vec<_>>();
+        let mut scopes: Vec<(String, Vec<IconId>)> = Vec::new();
+        if let Some(section) = imp.section.get().filter(|s| !s.is_cursors()) {
+            scopes.push((format!("Icons in {}", section.title()), ids(&|e| section.holds(e))));
+        }
+        scopes.push(("App icons".to_owned(), ids(&|e| e.category == Category::Apps)));
+        scopes.push(("Every icon".to_owned(), ids(&|_| true)));
+        // The same icons twice under two names helps nobody.
+        let mut seen = Vec::new();
+        scopes.retain(|(_, ids)| !ids.is_empty() && !seen.contains(ids) && (seen.push(ids.clone()), true).1);
+        let plain = [&shape.fill, &shape.stroke].into_iter().flatten().find(|p| !p.eq_ignore_ascii_case("currentColor") && !p.starts_with("url("));
+        let window = self.downgrade();
+        let pack = Box::new(move || window.upgrade().and_then(|w| w.imp().pack.borrow().clone()));
+        let window = self.downgrade();
+        let mark = Box::new(move |marks: Vec<(IconId, Side, Vec<usize>)>, role: Option<pictogram_core::ColorRole>| {
+            let Some(window) = window.upgrade() else { return Ok(0) };
+            let result = window.imp().pack.borrow_mut().as_mut().map(|p| p.mark_many(&marks, role));
+            match result {
+                Some(Ok(icons)) => {
+                    window.rebuild();
+                    let what = role.map_or("its own color".to_owned(), |r| format!("the {} color", r.title().to_lowercase()));
+                    let icons_text = if icons == 1 { "one icon".to_owned() } else { format!("{} icons", with_commas(icons)) };
+                    window.say_with_undo(&format!("Shapes in {icons_text} take {what}"));
+                    Ok(icons)
+                }
+                Some(Err(error)) => Err(sentence(&error)),
+                None => Ok(0),
+            }
+        });
+        let subject = crate::batch_dialog::Subject {
+            title: title.to_owned(),
+            side,
+            shape: Matcher::same_shape(bytes, shape.index).ok().flatten(),
+            place: Matcher::same_place(bytes, shape.index).ok().flatten(),
+            color: plain.cloned(),
+            role: shape.role,
+            accent: catalog::preview_accent(),
+            scopes,
+            pack,
+            mark,
+        };
+        crate::batch_dialog::show(self, subject);
     }
 
     /// Selects an icon, going to its section if the current one doesn't show it.

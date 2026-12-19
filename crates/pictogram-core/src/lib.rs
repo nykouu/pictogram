@@ -36,3 +36,11 @@ pub use scheme::{ColorRole, Palette, Scheme, SchemeProblem, SchemeShape};
 pub use settings::SETTINGS_FILE;
 pub use tree::Node;
 pub use view::{Problem, Resolution, Variant, View};
+
+// The app looks through a copy of a pack on another thread, so it must stay
+// possible to send one there.
+#[cfg(test)]
+const _: () = {
+    const fn sendable<T: Send>() {}
+    sendable::<Pack>();
+};

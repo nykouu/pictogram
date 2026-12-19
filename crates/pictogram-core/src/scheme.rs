@@ -422,6 +422,14 @@ impl<'a, 'i> Drawing<'a, 'i> {
         own * number(self.inherited(node, &format!("{paint}-opacity"))).unwrap_or(1.0)
     }
 
+    /// A see-through white or black shape: a shade that follows what is under it.
+    fn is_shade(&self, node: Node) -> bool {
+        ["fill", "stroke"].iter().any(|paint| {
+            let shown = self.paint(node, paint).and_then(|p| self.shown(node, &p));
+            matches!(shown.as_deref(), Some("#ffffff" | "#000000" | "white" | "black")) && self.opacity(node, paint) < 1.0
+        })
+    }
+
     fn describe(&self) -> Scheme {
         let shapes = self
             .shapes
@@ -563,6 +571,135 @@ pub fn shapes_with_color(bytes: &[u8], color: &str) -> Result<Vec<usize>> {
         })
     };
     Ok(d.shapes.iter().enumerate().filter(|(_, (n, _))| SHAPES.contains(&n.tag_name().name()) && has(*n)).map(|(i, _)| i).collect())
+}
+
+// ---- The same shape in other icons
+
+/// What a shape in another icon must have to count as the same one.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Matcher {
+    /// The same kind of shape at the same coordinates, with the same
+    /// transforms, to a hundredth of a pixel. Shades are left out, as for
+    /// `Place`.
+    Shape(String),
+    /// Drawn in the same place and at the same size, as shares of the canvas.
+    /// See-through white and black shades are left out.
+    Place { x: f64, y: f64, width: f64, height: f64 },
+    /// Filled or outlined with this color.
+    Color(String),
+}
+
+/// How far a shape may be from the place, as a share of the canvas.
+const PLACE_REACH: f64 = 0.015;
+
+/// Attributes that give a shape its geometry.
+const GEOMETRY: [&str; 16] = ["d", "x", "y", "width", "height", "rx", "ry", "cx", "cy", "r", "x1", "y1", "x2", "y2", "points", "href"];
+
+impl Matcher {
+    /// Shapes like shape `index` of this drawing: `None` for a group.
+    pub fn same_shape(bytes: &[u8], index: usize) -> Result<Option<Self>> {
+        let (text, _) = decode(bytes)?;
+        let doc = parse(&text)?;
+        let d = Drawing::new(&text, &doc);
+        let (node, _) = *d.shapes.get(index).ok_or_else(|| Error::BadSvg(format!("it has no shape {index}")))?;
+        Ok((!GROUPS.contains(&node.tag_name().name())).then(|| Self::Shape(geometry(node))))
+    }
+
+    /// Shapes in the same place and at the same size as shape `index`.
+    pub fn same_place(bytes: &[u8], index: usize) -> Result<Option<Self>> {
+        let picker = Picker::new(bytes)?;
+        let (w, h) = picker.size;
+        Ok(picker.bounds(index).map(|(x, y, bw, bh)| Self::Place { x: x / w, y: y / h, width: bw / w, height: bh / h }))
+    }
+
+    /// The shapes of a drawing that match, in file order.
+    pub fn find(&self, bytes: &[u8]) -> Result<Vec<usize>> {
+        match self {
+            Self::Color(color) => shapes_with_color(bytes, color),
+            Self::Shape(wanted) => {
+                let (text, _) = decode(bytes)?;
+                let doc = parse(&text)?;
+                let d = Drawing::new(&text, &doc);
+                let shapes = d.shapes.iter().enumerate().filter(|(_, (n, _))| SHAPES.contains(&n.tag_name().name()) && !d.is_shade(*n));
+                Ok(shapes.filter(|(_, (n, _))| geometry(*n) == *wanted).map(|(i, _)| i).collect())
+            }
+            Self::Place { x, y, width, height } => {
+                let picker = Picker::new(bytes)?;
+                let (text, _) = decode(bytes)?;
+                let doc = parse(&text)?;
+                let d = Drawing::new(&text, &doc);
+                let (w, h) = picker.size;
+                let near = |a: f64, b: f64| (a - b).abs() <= PLACE_REACH;
+                let mut found = Vec::new();
+                for (index, (node, _)) in d.shapes.iter().enumerate() {
+                    if !SHAPES.contains(&node.tag_name().name()) || d.is_shade(*node) {
+                        continue;
+                    }
+                    let Some((bx, by, bw, bh)) = picker.bounds(index) else { continue };
+                    if near(bx / w, *x) && near(by / h, *y) && near(bw / w, *width) && near(bh / h, *height) {
+                        found.push(index);
+                    }
+                }
+                Ok(found)
+            }
+        }
+    }
+}
+
+/// A shape's kind, geometry and the transforms over it, with numbers
+/// rounded so that the same shape written twice reads the same.
+fn geometry(node: Node) -> String {
+    let mut out = node.tag_name().name().to_owned();
+    for name in GEOMETRY {
+        if let Some(value) = node.attributes().find(|a| a.name() == name).map(|a| a.value()) {
+            out.push_str(&format!(" {name}={}", rounded(value)));
+        }
+    }
+    for transform in node.ancestors().filter_map(|n| n.attribute("transform")) {
+        out.push_str(&format!(" transform={}", rounded(transform)));
+    }
+    out
+}
+
+/// Numbers to two decimals; everything else as it is, with spacing evened.
+fn rounded(text: &str) -> String {
+    let mut out = String::new();
+    let mut number = String::new();
+    let flush = |number: &mut String, out: &mut String| {
+        if number.is_empty() {
+            return;
+        }
+        match number.parse::<f64>() {
+            Ok(n) => {
+                let n = (n * 100.0).round() / 100.0;
+                out.push_str(&format!(" {}", if n == 0.0 { 0.0 } else { n }));
+            }
+            Err(_) => out.push_str(number),
+        }
+        number.clear();
+    };
+    for c in text.chars() {
+        let starts_new = (c == '-' || c == '+') && !number.is_empty() && !number.ends_with(['e', 'E']);
+        let second_dot = c == '.' && number.contains('.') && !number.contains(['e', 'E']);
+        if starts_new || second_dot {
+            flush(&mut number, &mut out);
+        }
+        if c.is_ascii_digit()
+            || c == '.'
+            || ((c == '-' || c == '+') && (number.is_empty() || number.ends_with(['e', 'E'])))
+            || ((c == 'e' || c == 'E') && !number.is_empty())
+        {
+            number.push(c);
+        } else {
+            flush(&mut number, &mut out);
+            if !c.is_whitespace() && c != ',' {
+                out.push(' ');
+                out.push(c);
+            }
+        }
+    }
+    flush(&mut number, &mut out);
+    out.trim().to_owned()
 }
 
 // ---- Pointing at shapes
@@ -1090,6 +1227,26 @@ mod tests {
         assert_eq!(picker.at(32.0, 32.0, 0.5), [3, 1, 2, 0], "the dot on top, then what is under it");
         assert!(picker.at(1.0, 1.0, 0.5).is_empty(), "outside the rounded corner");
         assert_eq!(picker.bounds(1), Some((20.0, 20.0, 24.0, 24.0)));
+    }
+
+    #[test]
+    fn the_same_shape_is_found_in_other_drawings() {
+        let other = r##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">
+  <rect rx="14.0001" height="56" width="56" y="4" x="4" style="fill:#123456"/>
+  <path d="m 20,20 h 24 v 24 z" fill="#000"/>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#fff" opacity=".2"/>
+</svg>"##;
+        let shape = Matcher::same_shape(PLAIN.as_bytes(), 0).unwrap().unwrap();
+        assert_eq!(shape.find(other.as_bytes()).unwrap(), [0], "the same rectangle written another way, not the shade over it");
+        assert!(Matcher::same_shape(PLAIN.as_bytes(), 1).unwrap().is_none(), "a group isn't a shape");
+        // The path is written differently, but it is in the same place.
+        let place = Matcher::same_place(PLAIN.as_bytes(), 2).unwrap().unwrap();
+        assert_eq!(place.find(other.as_bytes()).unwrap(), [1]);
+        // The backdrop's place leaves out the see-through shade over it.
+        let backdrop = Matcher::same_place(PLAIN.as_bytes(), 0).unwrap().unwrap();
+        assert_eq!(backdrop.find(other.as_bytes()).unwrap(), [0]);
+        assert_eq!(Matcher::Color("#123456".into()).find(other.as_bytes()).unwrap(), [0]);
+        assert_eq!(rounded("M20.004,1e1-3.5.5"), "M 20 10 -3.5 0.5");
     }
 
     #[test]

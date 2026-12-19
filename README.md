@@ -24,7 +24,10 @@ colors, other desktops and shells can do the same, and elsewhere the colors in t
 file show. **Color Roles** in the side pane opens an icon large: click a shape, or
 pick it from the list, and make it the backdrop, the accent, text or one of KDE's
 other colors. Clicking again goes to its group and then to what is under it. Light
-and dark drawings are marked apart, and each change can be undone. Marked icons are shown in a light and a dark style, in an accent of your
+and dark drawings are marked apart, and each change can be undone. **Same in Other
+Icons…** finds the chosen shape in many icons at once, by its place and size, by
+its exact geometry or by its color, shows each icon as it will look, lets you leave
+some out with a click, and marks the rest as one step to undo. Marked icons are shown in a light and a dark style, in an accent of your
 choice. When the pack says `FollowsColorScheme=true` (**Icons Follow Color Scheme**
 in the menu), **Color Scheme** under To Do lists icons with no marks, marks without a
 style sheet, sheets with other rules in them and colors that won't follow. Accent
@@ -91,7 +94,8 @@ undoes it.
 | `accent PACK ICON hue\|swap\|off [--hues 195-240] [--saturation 40]` | Chooses how an icon follows the accent and remakes its nine versions |
 | `shapes PACK ICON [--dark]` | Lists an icon's shapes and groups with their colors and roles |
 | `mark PACK ICON ROLE SHAPE… [--dark]` | Gives shapes a role such as `backdrop`, `accent` or `text`, or `none` to take it away |
-| `color-role PACK ICON COLOR ROLE [--dark]` | Gives every shape of one color a role |
+| `color-role PACK ICON COLOR ROLE [--dark] [--everywhere]` | Gives every shape of one color a role, in one icon or in all |
+| `mark-matching PACK ICON SHAPE ROLE [--place] [--within DIR] [--dark] [--dry-run]` | Gives the same shape a role in every icon, such as each app icon's backdrop |
 | `scheme-check PACK [--marked-only]` | Lists icons that don't follow the color scheme yet, and why |
 | `follows-color-scheme PACK true\|false` | Sets `FollowsColorScheme` in `index.theme` |
 | `cursors PACK [--missing]` | Lists the cursors and their names, or the usual ones the pack lacks |

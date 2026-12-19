@@ -132,3 +132,45 @@ fn breeze_icons_read_and_recolor() {
     eprintln!("{files} drawings, {with_sheet} with a sheet, {marked} marked, problems {kinds:?}");
     assert!(files > 1000 && with_sheet > 1000);
 }
+
+/// Every app icon of Adwair has its backdrop found and marked in one step.
+/// Runs with `ADWAIR_DIR` set.
+#[test]
+fn adwairs_backdrops_are_marked_in_one_step() {
+    let Some(root) = std::env::var_os("ADWAIR_DIR") else { return };
+    let dir = tempfile::tempdir().unwrap();
+    copy_tree(std::path::Path::new(&root), dir.path());
+    let mut pack = Pack::open(dir.path()).unwrap();
+    let apps: Vec<IconId> = pack.drawings().into_iter().map(|d| d.id).filter(|id| id.dir.starts_with("apps") && id.file.ends_with(".svg")).collect();
+    let game = apps.iter().find(|id| id.file == "2048.svg").unwrap().clone();
+    let bytes = pack.read_drawing(&game, Side::Light).unwrap();
+    let started = std::time::Instant::now();
+    let shape = scheme::Matcher::same_shape(&bytes, 0).unwrap().unwrap();
+    let by_shape = pack.find_shapes(&apps, Side::Light, &shape, |_| {});
+    let shape_time = started.elapsed();
+    let started = std::time::Instant::now();
+    let place = scheme::Matcher::same_place(&bytes, 0).unwrap().unwrap();
+    let by_place = pack.find_shapes(&apps, Side::Light, &place, |_| {});
+    let place_time = started.elapsed();
+    let started = std::time::Instant::now();
+    let marks: Vec<_> = by_place.iter().map(|(id, shapes)| (id.clone(), Side::Light, shapes.clone())).collect();
+    let changed = pack.mark_many(&marks, Some(ColorRole::Background)).unwrap();
+    let mark_time = started.elapsed();
+    eprintln!(
+        "{} apps: same shape in {} ({shape_time:?}), same place in {} ({place_time:?}); marked {changed} ({mark_time:?})",
+        apps.len(),
+        by_shape.len(),
+        by_place.len()
+    );
+    assert!(by_place.len() > apps.len() / 2, "most of Adwair's icons share the backdrop");
+    assert_eq!(changed, by_place.len());
+    assert_eq!(pack.undo_label().map(str::to_owned), Some(format!("Mark Backdrop in {changed} icons")));
+    assert!(pack.color_scheme(&game, Side::Light).unwrap().shapes[0].role == Some(ColorRole::Background));
+    pack.undo().unwrap();
+    assert!(!pack.is_changed());
+}
+
+fn copy_tree(from: &std::path::Path, to: &std::path::Path) {
+    let status = std::process::Command::new("cp").arg("-a").arg(format!("{}/.", from.display())).arg(to).status().unwrap();
+    assert!(status.success());
+}
