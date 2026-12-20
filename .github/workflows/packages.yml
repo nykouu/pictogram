@@ -188,6 +188,10 @@ jobs:
             gtk4 libadwaita libxml2 librsvg hicolor-icon-theme
       - uses: actions/checkout@v7
       - name: Build the AppImage (glibc bundled, see packaging/appimage/build.sh)
+        # The tools' download script asks GitHub's API which packages to
+        # fetch; without a token the shared runners' allowance runs out.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: packaging/appimage/build.sh "$PWD/out"
       - uses: actions/upload-artifact@v7
         with: { name: appimage, path: out/*.AppImage }
