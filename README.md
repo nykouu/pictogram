@@ -53,8 +53,8 @@ in `pictogram.toml` in the pack's folder. Logos of built icons are in `pictogram
 ## Installing
 
 [Releases](https://github.com/nykouu/pictogram/releases) have packages for
-Arch, Ubuntu 24.04+, Debian 13+, Fedora 43+ and openSUSE Tumbleweed, and an
-AppImage for everything else. Ubuntu has two `.deb` files: the one ending in
+Arch, Ubuntu 24.04+, Debian 13+, Fedora 43+ and openSUSE Tumbleweed, a Flatpak,
+and an AppImage for everything else. Ubuntu has two `.deb` files: the one ending in
 `~noble` is for Ubuntu 24.04 and Debian 13, the other for newer Ubuntu. `packaging/README.md` describes how they are
 made.
 

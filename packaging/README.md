@@ -10,6 +10,7 @@ Laid out like Transmogrify's, Flamingo Files' and Flamingo Store's
 | Ubuntu 25.10 and newer | `.deb` (named after the newest Ubuntu) | newest Ubuntu | newest Ubuntu |
 | Fedora 43+ | `.fc43.rpm` | Fedora 43 | Fedora 43, newest Fedora |
 | openSUSE Tumbleweed | `.suse.rpm` | Tumbleweed | Tumbleweed |
+| Anything with Flatpak | `.flatpak` (x86_64, aarch64) | GNOME 50 runtime | builds only |
 | Anything else with glibc | AppImage | Arch | starts on Ubuntu 22.04 |
 
 Every native package installs the same files: `/usr/bin/pictogram-gtk` (the
@@ -28,7 +29,6 @@ changed its name in Ubuntu 25.10 (`libxml2.so.2` to `libxml2.so.16`), so there
 are two `.deb` files, each built on the oldest Ubuntu it is for. Their
 revision names it: `0.1.0-1~noble`.
 
-There is no Flatpak yet.
 
 ## Releasing
 
@@ -79,6 +79,15 @@ packaging/ci/install-test.sh out                               # install and try
 - **Arch:** `makepkg -si` in `arch/` builds the release tag's source tarball
   and runs the core tests. For the AUR, replace `sha256sums=('SKIP')` with the
   tarball's checksum. `arch/build.sh` builds the checkout instead.
+- **Flatpak:** `flatpak/io.github.nykouu.Pictogram.json`, on the GNOME 50
+  runtime. Packs and archives are opened through the file chooser, so the
+  sandbox gets only what is picked; it may also read the system's lists of
+  installed apps (to show which still need an icon) and write
+  `~/.local/share/icons` (to install exported themes). An SVG editor is
+  opened through the desktop, which asks which app to use. It builds offline
+  from `flatpak/cargo-sources.json`; after `Cargo.lock` changes, run
+  `python3 packaging/flatpak/cargo-sources.py` (CI checks this). Install a
+  build with `flatpak install --user pictogram-VERSION-ARCH.flatpak`.
 - **AppImage:** quick-sharun from pkgforge-dev's Anylinux-AppImages (pinned
   revision) in an Arch container. It bundles every library, glibc and its
   loader included, so it runs on older systems too.

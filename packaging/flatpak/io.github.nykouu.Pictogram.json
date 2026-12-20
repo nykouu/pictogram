@@ -1,0 +1,57 @@
+{
+  "id": "io.github.nykouu.Pictogram",
+  "runtime": "org.gnome.Platform",
+  "runtime-version": "50",
+  "sdk": "org.gnome.Sdk",
+  "sdk-extensions": [
+    "org.freedesktop.Sdk.Extension.rust-stable"
+  ],
+  "command": "pictogram-gtk",
+  "finish-args": [
+    "--share=ipc",
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--device=dri",
+    "--filesystem=xdg-data/icons:create",
+    "--filesystem=xdg-data/applications:ro",
+    "--filesystem=xdg-data/flatpak/exports/share/applications:ro",
+    "--filesystem=/var/lib/flatpak/exports/share/applications:ro",
+    "--filesystem=/var/lib/snapd/desktop/applications:ro",
+    "--filesystem=host-os:ro"
+  ],
+  "build-options": {
+    "append-path": "/usr/lib/sdk/rust-stable/bin",
+    "env": {
+      "CARGO_HOME": "/run/build/pictogram/cargo",
+      "CARGO_NET_OFFLINE": "true"
+    }
+  },
+  "cleanup": [
+    "/share/metainfo/*.xml.gz"
+  ],
+  "modules": [
+    {
+      "name": "pictogram",
+      "buildsystem": "simple",
+      "build-commands": [
+        "cargo build --release --locked --offline",
+        "./install.sh --prefix /app"
+      ],
+      "sources": [
+        {
+          "type": "dir",
+          "path": "../..",
+          "skip": [
+            "target",
+            ".flatpak-builder",
+            "build-dir",
+            "build-flatpak",
+            "out",
+            "dist"
+          ]
+        },
+        "cargo-sources.json"
+      ]
+    }
+  ]
+}

@@ -26,6 +26,11 @@ jobs:
         run: . "$HOME/.cargo/env" && cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Tests
         run: . "$HOME/.cargo/env" && cargo test --locked --workspace
+      - name: The Flatpak's list of crates matches Cargo.lock
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 packaging/flatpak/cargo-sources.py
+          git diff --exit-code packaging/flatpak/cargo-sources.json
       - name: Validate desktop entry and AppStream data
         run: |
           desktop-file-validate data/io.github.nykouu.Pictogram.desktop

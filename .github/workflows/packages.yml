@@ -4,6 +4,7 @@
 #   arch      Arch Linux and derivatives             .pkg.tar.zst
 #   deb       Ubuntu 24.04 and Debian 13, newer Ubuntu  .deb (one of each)
 #   rpm       Fedora 43+ and openSUSE Tumbleweed     .rpm (one of each)
+#   flatpak   any system with Flatpak                .flatpak (x86_64 and aarch64)
 #   appimage  anything else with glibc (Ubuntu 22.04 and newer)
 # then installs each package on a fresh copy of the oldest and newest system
 # it is for, checks that it runs, and has it make and export a pack.
@@ -38,6 +39,26 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      flatpak: ${{ steps.v.outputs.flatpak }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        env:
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)" >> "$GITHUB_OUTPUT"
+          # GitHub's ARM runners are free for public repositories only.
+          if [ "$PRIVATE" = true ]; then
+            echo 'flatpak=[{"arch":"x86_64","runner":"ubuntu-latest"}]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'flatpak=[{"arch":"x86_64","runner":"ubuntu-latest"},{"arch":"aarch64","runner":"ubuntu-24.04-arm"}]' >> "$GITHUB_OUTPUT"
+          fi
+
+
   arch:
     runs-on: ubuntu-latest
     container: ghcr.io/archlinux/archlinux:latest
@@ -103,6 +124,59 @@ jobs:
         run: packaging/rpm/build.sh out
       - uses: actions/upload-artifact@v7
         with: { name: '${{ matrix.name }}', path: out/* }
+
+  flatpak:
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.meta.outputs.flatpak) }}
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
+      options: --privileged
+      # (the image's GNOME SDK is updated in place, which on Docker's overlay
+      # failed with "Invalid cross-device link" and crashed flatpak-builder;
+      # a volume starts with the image's files and is an ordinary filesystem)
+      # (the other two are tools on the runner that nothing here uses: the
+      # SDK extensions need their space)
+      volumes:
+        - /var/lib/flatpak
+        - /usr/local/lib/android:/unused/android
+        - /opt/hostedtoolcache:/unused/toolcache
+    steps:
+      - name: Make room
+        run: rm -rf /unused/*/* && df -h /var/lib/flatpak
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # The action's own cache restore is broken upstream
+      # (https://github.com/flatpak/flatpak-github-actions/issues/239), so
+      # the build folder is restored and saved here.
+      - name: Restore the build cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .flatpak-builder
+          key: flatpak-builder-${{ matrix.arch }}-${{ github.run_id }}
+          restore-keys: flatpak-builder-${{ matrix.arch }}-
+      - name: Build the Flatpak
+        uses: flatpak/flatpak-github-actions/flatpak-builder@401fe28a8384095fc1531b9d320b292f0ee45adb # v6.7
+        with:
+          bundle: pictogram-${{ needs.meta.outputs.version }}-${{ matrix.arch }}.flatpak
+          manifest-path: packaging/flatpak/io.github.nykouu.Pictogram.json
+          arch: ${{ matrix.arch }}
+          cache: true
+          restore-cache: false
+          upload-artifact: false
+      - name: Save the build cache
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .flatpak-builder
+          key: flatpak-builder-${{ matrix.arch }}-${{ github.run_id }}
+      - uses: actions/upload-artifact@v7
+        with: { name: 'flatpak-${{ matrix.arch }}', path: '*.flatpak' }
+
 
   appimage:
     runs-on: ubuntu-latest

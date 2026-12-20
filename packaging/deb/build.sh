@@ -13,7 +13,7 @@ cd "$ROOT"
 if [ "${1:-}" = deps ]; then
     export DEBIAN_FRONTEND=noninteractive
     apt-get update
-    apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config dpkg-dev \
+    apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config dpkg-dev python3 \
         libgtk-4-dev libadwaita-1-dev libxml2-dev desktop-file-utils appstream
     exit 0
 fi
