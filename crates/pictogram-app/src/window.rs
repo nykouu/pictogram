@@ -1539,9 +1539,9 @@ impl Window {
         });
         let window = self.downgrade();
         let shown = title.clone();
-        let mark = Box::new(move |side, shapes: &[usize], role: Option<pictogram_core::ColorRole>| {
+        let mark = Box::new(move |side, shapes: &[usize], role: Option<pictogram_core::ColorRole>, shading| {
             let Some(window) = window.upgrade() else { return Ok(()) };
-            let result = window.imp().pack.borrow_mut().as_mut().map(|p| p.mark_shapes(&id, side, shapes, role));
+            let result = window.imp().pack.borrow_mut().as_mut().map(|p| p.mark_shapes(&id, side, shapes, role, shading));
             match result {
                 Some(Ok(_)) => {
                     window.rebuild();
@@ -1555,9 +1555,9 @@ impl Window {
         });
         let window = self.downgrade();
         let from = title.clone();
-        let batch = Box::new(move |side, bytes: Vec<u8>, shape: &pictogram_core::SchemeShape| {
+        let batch = Box::new(move |side, bytes: Vec<u8>, shape: &pictogram_core::SchemeShape, keep: bool| {
             if let Some(window) = window.upgrade() {
-                window.mark_in_others(&from, side, &bytes, shape);
+                window.mark_in_others(&from, side, &bytes, shape, keep);
             }
         });
         let subject = crate::roles_dialog::Subject { title, has_dark, accent: catalog::preview_accent(), load, mark, batch };
@@ -1567,7 +1567,7 @@ impl Window {
 
     /// Opens the dialog that gives the same shape, or its color, a role in
     /// many icons.
-    fn mark_in_others(&self, title: &str, side: Side, bytes: &[u8], shape: &pictogram_core::SchemeShape) {
+    fn mark_in_others(&self, title: &str, side: Side, bytes: &[u8], shape: &pictogram_core::SchemeShape, keep_shading: bool) {
         use pictogram_core::scheme::Matcher;
         let imp = self.imp();
         let markable: Vec<Entry> = self.items().map(|i| i.entry().clone()).filter(can_have_roles).collect();
@@ -1585,9 +1585,9 @@ impl Window {
         let window = self.downgrade();
         let pack = Box::new(move || window.upgrade().and_then(|w| w.imp().pack.borrow().clone()));
         let window = self.downgrade();
-        let mark = Box::new(move |marks: Vec<(IconId, Side, Vec<usize>)>, role: Option<pictogram_core::ColorRole>| {
+        let mark = Box::new(move |marks: Vec<(IconId, Side, Vec<usize>)>, role: Option<pictogram_core::ColorRole>, shading| {
             let Some(window) = window.upgrade() else { return Ok(0) };
-            let result = window.imp().pack.borrow_mut().as_mut().map(|p| p.mark_many(&marks, role));
+            let result = window.imp().pack.borrow_mut().as_mut().map(|p| p.mark_many(&marks, role, shading));
             match result {
                 Some(Ok(icons)) => {
                     window.rebuild();
@@ -1607,6 +1607,7 @@ impl Window {
             place: Matcher::same_place(bytes, shape.index).ok().flatten(),
             color: plain.cloned(),
             role: shape.role,
+            shading: shape.fill.as_deref().is_some_and(|f| f.trim_start().starts_with("url(")).then_some(keep_shading),
             accent: catalog::preview_accent(),
             scopes,
             pack,

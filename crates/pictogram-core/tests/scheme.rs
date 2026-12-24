@@ -27,9 +27,9 @@ fn marks_are_undone_and_accent_versions_take_the_accent() {
     pack.save().unwrap();
     let before = snapshot(pack.root());
 
-    let report = pack.mark_shapes(&app, Side::Light, &[0], Some(ColorRole::Background)).unwrap();
+    let report = pack.mark_shapes(&app, Side::Light, &[0], Some(ColorRole::Background), Shading::Flat).unwrap();
     assert_eq!(report.names.len(), 1);
-    pack.mark_shapes(&app, Side::Light, &[1], Some(ColorRole::Accent)).unwrap();
+    pack.mark_shapes(&app, Side::Light, &[1], Some(ColorRole::Accent), Shading::Flat).unwrap();
     assert_eq!(pack.undo_label(), Some("Mark Accent in thing"));
     let scheme = pack.color_scheme(&app, Side::Light).unwrap();
     assert_eq!(scheme.roles(), [ColorRole::Background, ColorRole::Accent].into());
@@ -59,7 +59,7 @@ fn a_color_becomes_a_role_and_problems_are_seen() {
     let view = pack.light_view();
     // The cache sees the new drawing.
     assert_eq!(pack.scheme_problems(&app, &view), Some(vec![SchemeProblem::FixedColors(vec!["#fafafb".into()])]));
-    assert!(matches!(pack.mark_shapes(&app, Side::Light, &[7], Some(ColorRole::Text)), Err(Error::BadSvg(_))));
+    assert!(matches!(pack.mark_shapes(&app, Side::Light, &[7], Some(ColorRole::Text), Shading::Flat), Err(Error::BadSvg(_))));
 }
 
 #[test]
@@ -154,7 +154,7 @@ fn adwairs_backdrops_are_marked_in_one_step() {
     let place_time = started.elapsed();
     let started = std::time::Instant::now();
     let marks: Vec<_> = by_place.iter().map(|(id, shapes)| (id.clone(), Side::Light, shapes.clone())).collect();
-    let changed = pack.mark_many(&marks, Some(ColorRole::Background)).unwrap();
+    let changed = pack.mark_many(&marks, Some(ColorRole::Background), Shading::Flat).unwrap();
     let mark_time = started.elapsed();
     eprintln!(
         "{} apps: same shape in {} ({shape_time:?}), same place in {} ({place_time:?}); marked {changed} ({mark_time:?})",
@@ -173,4 +173,91 @@ fn adwairs_backdrops_are_marked_in_one_step() {
 fn copy_tree(from: &std::path::Path, to: &std::path::Path) {
     let status = std::process::Command::new("cp").arg("-a").arg(format!("{}/.", from.display())).arg(to).status().unwrap();
     assert!(status.success());
+}
+
+/// Every shape of Adwair filled with a gradient keeps its shading when
+/// marked, looks nearer to how it did than with a flat color, and comes back
+/// exactly when unmarked. Runs with `ADWAIR_DIR` set.
+#[test]
+fn adwairs_gradients_keep_their_shading() {
+    let Some(root) = std::env::var_os("ADWAIR_DIR") else { return };
+    let mut files = Vec::new();
+    let mut dirs = vec![std::path::PathBuf::from(&root).join("src")];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else if path.extension().is_some_and(|e| e == "svg") && !path.to_string_lossy().contains("symbolic") {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    let (mut shapes, mut kept, mut worst) = (0, 0, 0.0f64);
+    let mut wrong = Vec::new();
+    let (mut total, mut kept_total, mut flat_total) = (0.0, 0.0, 0.0);
+    for path in &files {
+        let bytes = std::fs::read(path).unwrap();
+        let Ok(scheme) = scheme::read(&bytes) else { continue };
+        let gradients: Vec<usize> =
+            scheme.shapes.iter().filter(|s| !s.is_group && s.fill.as_deref().is_some_and(|f| f.starts_with("url("))).map(|s| s.index).collect();
+        if gradients.is_empty() {
+            continue;
+        }
+        let name = path.display();
+        // Each shape alone, as one role has one color.
+        for &index in &gradients {
+            let marked = scheme::mark_with(&bytes, &[index], Some(ColorRole::Accent), Shading::Keep).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let after = scheme::read(&marked).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(after.shapes.len(), scheme.shapes.len(), "{name}");
+            shapes += 1;
+            let copies = String::from_utf8_lossy(&marked).matches("data-pictogram-shading").count();
+            kept += copies;
+            let off = difference(&bytes, &marked);
+            worst = worst.max(off);
+            total += off;
+            if copies > 0 {
+                flat_total += difference(&bytes, &scheme::mark(&bytes, &[index], Some(ColorRole::Accent)).unwrap());
+                kept_total += off;
+            }
+            let back = scheme::mark(&marked, &[index], None).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let back_text = String::from_utf8_lossy(&back);
+            if back_text.contains("data-pictogram") || back_text.contains("-shading\"") {
+                wrong.push(format!("{name} shape {index}: left behind"));
+            }
+            // A shape that couldn't keep its shading, such as one filled with
+            // a pattern, was marked flat and gets a plain color back.
+            let off = difference(&bytes, &back);
+            if copies > 0 && off >= 0.01 {
+                wrong.push(format!("{name} shape {index}: {off:.3} off when unmarked"));
+            }
+        }
+    }
+    eprintln!(
+        "{} drawings: {shapes} gradient shapes, {kept} kept their shading; at most {worst:.2} off, {:.4} on average; {:.4} kept and {:.4} flat",
+        files.len(),
+        total / shapes as f64,
+        kept_total / kept as f64,
+        flat_total / kept as f64
+    );
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(kept * 10 > shapes * 9, "nearly every gradient shape keeps its shading");
+    // Gradients that change hue keep only their light and dark steps, so
+    // those look different, but on the whole the drawings are much closer.
+    assert!(kept_total < flat_total * 0.7, "kept shading looks closer to the drawing than a flat color");
+}
+
+/// How far apart two drawings look, on average over their pixels, out of 255.
+fn difference(a: &[u8], b: &[u8]) -> f64 {
+    let draw = |svg: &[u8]| {
+        let tree = resvg::usvg::Tree::from_data(svg, &Default::default(), &Default::default()).unwrap();
+        let mut pixmap = resvg::tiny_skia::Pixmap::new(48, 48).unwrap();
+        let size = tree.size();
+        let transform = resvg::tiny_skia::Transform::from_scale(48.0 / size.width(), 48.0 / size.height());
+        resvg::render(&tree, transform, &mut pixmap.as_mut());
+        pixmap.take()
+    };
+    let (a, b) = (draw(a), draw(b));
+    a.iter().zip(&b).map(|(x, y)| f64::from(x.abs_diff(*y))).sum::<f64>() / a.len() as f64
 }

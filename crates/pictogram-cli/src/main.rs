@@ -2,7 +2,8 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
-use pictogram_core::scheme::Matcher;
+use pictogram_core::scheme::{Matcher, Shading};
+
 use pictogram_core::{
     AccentRule, Background, BuildSide, ColorRole, Drawing, ExportOptions, HueRange, IconId, LayoutKind, Pack, Recipe, Side, View, STANDARD_CURSORS,
 };
@@ -102,6 +103,10 @@ enum Command {
         shapes: Vec<usize>,
         #[arg(long)]
         dark: bool,
+        /// Shapes filled with a gradient keep its light and dark steps, as a
+        /// see-through white and black copy on top
+        #[arg(long)]
+        keep_shading: bool,
     },
     /// Give every shape of one color a desktop color, in one icon or with --everywhere in all
     ColorRole {
@@ -132,6 +137,10 @@ enum Command {
         /// Only icons in folders whose path starts with this, such as apps
         #[arg(long, default_value = "")]
         within: String,
+        /// Shapes filled with a gradient keep its light and dark steps, as a
+        /// see-through white and black copy on top
+        #[arg(long)]
+        keep_shading: bool,
         #[arg(long)]
         dark: bool,
         /// Show what would be marked, without changing anything
@@ -350,10 +359,10 @@ fn main() -> Result<()> {
                 None => println!("no color sheet"),
             }
         }
-        Command::Mark { pack, icon, role: RoleArg(role), shapes, dark } => {
+        Command::Mark { pack, icon, role: RoleArg(role), shapes, dark, keep_shading } => {
             let mut pack = Pack::open(pack)?;
             let (id, _) = find(&pack, &icon)?;
-            pack.mark_shapes(&id, side(dark), &shapes, role)?;
+            pack.mark_shapes(&id, side(dark), &shapes, role, shading(keep_shading))?;
             save(&mut pack)?;
         }
         Command::ColorRole { pack, icon, color, role: RoleArg(role), dark, everywhere } => {
@@ -364,7 +373,7 @@ fn main() -> Result<()> {
                 let found = pack.find_shapes(&ids, side(dark), &Matcher::Color(color), |_| {});
                 let shapes: usize = found.iter().map(|(_, s)| s.len()).sum();
                 let marks: Vec<_> = found.into_iter().map(|(id, s)| (id, side(dark), s)).collect();
-                let icons = pack.mark_many(&marks, Some(role))?;
+                let icons = pack.mark_many(&marks, Some(role), Shading::Flat)?;
                 save(&mut pack)?;
                 println!("{shapes} shapes in {icons} icons are {} now", role.name());
             } else {
@@ -374,7 +383,7 @@ fn main() -> Result<()> {
                 println!("{n} shapes are {} now", role.name());
             }
         }
-        Command::MarkMatching { pack, icon, shape, role: RoleArg(role), place, within, dark, dry_run } => {
+        Command::MarkMatching { pack, icon, shape, role: RoleArg(role), place, within, dark, dry_run, keep_shading } => {
             let mut pack = Pack::open(pack)?;
             let (id, _) = find(&pack, &icon)?;
             let bytes = pack.read_drawing(&id, side(dark))?;
@@ -391,7 +400,7 @@ fn main() -> Result<()> {
                 return Ok(());
             }
             let marks: Vec<_> = found.into_iter().map(|(id, s)| (id, side(dark), s)).collect();
-            let icons = pack.mark_many(&marks, role)?;
+            let icons = pack.mark_many(&marks, role, shading(keep_shading))?;
             save(&mut pack)?;
             println!("{shapes} shapes in {icons} icons changed");
         }
@@ -559,5 +568,13 @@ fn info(pack: &Pack) {
     report("leads nowhere", pack.light_view());
     for path in pack.unreadable() {
         println!("skipped, name isn't valid text: {path}");
+    }
+}
+
+fn shading(keep: bool) -> Shading {
+    if keep {
+        Shading::Keep
+    } else {
+        Shading::Flat
     }
 }

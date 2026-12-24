@@ -215,6 +215,29 @@ impl Palette {
     }
 }
 
+/// What becomes of a gradient when its shape is marked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Shading {
+    /// The shape takes the role's color, flat.
+    #[default]
+    Flat,
+    /// The shape takes the role's color, and a see-through white and black
+    /// copy of it on top keeps the gradient's light and dark steps, so the
+    /// ramp follows whatever color the desktop gives. Unmarking takes the
+    /// copy away and gives the gradient back.
+    Keep,
+    /// Shading kept before is taken away, and the shape stays its role's
+    /// color, flat.
+    Remove,
+}
+
+/// Marks the copy that keeps a gradient's shading, which isn't a shape of
+/// its own to mark or match.
+const SHADING: &str = "data-pictogram-shading";
+/// The paints a shape had before its shading was kept, to give back.
+const WAS: &str = "data-pictogram-fill";
+const WAS_STROKE: &str = "data-pictogram-stroke";
+
 /// The accent a new mark falls back to when nothing else says.
 const USUAL_ACCENT: &str = "#3584e4";
 
@@ -234,6 +257,8 @@ pub struct SchemeShape {
     pub fill: Option<String>,
     pub stroke: Option<String>,
     pub is_group: bool,
+    /// It takes its role's color with its gradient's shading kept.
+    pub shading: bool,
 }
 
 impl SchemeShape {
@@ -391,8 +416,8 @@ impl<'a, 'i> Drawing<'a, 'i> {
     /// shows as the color in its middle, which is what a mark keeps.
     fn shown(&self, node: Node, paint: &str) -> Option<String> {
         let color = if paint.eq_ignore_ascii_case("currentColor") { self.inherited(node, "color")? } else { paint.to_owned() };
-        let color = match color.strip_prefix("url(#").and_then(|v| v.split(')').next()) {
-            Some(id) => self.gradient_color(id, 0)?,
+        let color = match gradient_id(&color).map(str::to_owned) {
+            Some(id) => self.gradient_color(&id, 0)?,
             None => color,
         };
         Some(whole_hex(&color).unwrap_or(color))
@@ -447,6 +472,7 @@ impl<'a, 'i> Drawing<'a, 'i> {
                     fill: if is_group { self.own(*node, "fill") } else { self.paint(*node, "fill") },
                     stroke: if is_group { self.own(*node, "stroke") } else { self.paint(*node, "stroke") },
                     is_group,
+                    shading: node.attribute(WAS).or(node.attribute(WAS_STROKE)).is_some(),
                 }
             })
             .collect();
@@ -473,7 +499,7 @@ impl<'a, 'i> Drawing<'a, 'i> {
 fn collect<'a, 'i>(node: Node<'a, 'i>, depth: usize, out: &mut Vec<(Node<'a, 'i>, usize)>) {
     for child in node.children().filter(Node::is_element) {
         let name = child.tag_name().name();
-        if child.tag_name().namespace() != Some(SVG_NS) {
+        if child.tag_name().namespace() != Some(SVG_NS) || child.attribute(SHADING).is_some() {
             continue;
         }
         if SHAPES.contains(&name) {
@@ -531,7 +557,7 @@ pub fn problems(bytes: &[u8]) -> Result<Vec<SchemeProblem>> {
             if value.eq_ignore_ascii_case("currentColor") {
                 continue;
             }
-            if let Some(id) = value.strip_prefix("url(#").and_then(|v| v.split(')').next()) {
+            if let Some(id) = gradient_id(&value) {
                 // A gradient keeps its colors, unless its stops take the current one.
                 let Some(gradient) = doc.descendants().find(|n| n.attribute("id") == Some(id)) else { continue };
                 for stop in gradient.descendants().filter(|n| n.tag_name().name() == "stop") {
@@ -743,6 +769,13 @@ impl Picker {
                 }
             }
         }
+        // The copies that keep a gradient's shading lie over their shapes, so
+        // they are left out of what can be pointed at.
+        for (n, node) in doc.descendants().filter(|n| n.attribute(SHADING).is_some() && n.attribute("id").is_none()).enumerate() {
+            let start = node.range().start + 1;
+            let at = text[start..].find(|c: char| c.is_ascii_whitespace() || c == '/' || c == '>').map_or(start, |n| start + n);
+            edits.push((at..at, format!(" id=\"pictogram-shading-{n}\"")));
+        }
         let tagged = String::from_utf8(finish(&text, edits, false)?).expect("it was text");
         let image_href = usvg::ImageHrefResolver { resolve_string: Box::new(|_, _, _| None), ..Default::default() };
         let resolvers = usvg::Resolvers { image_href };
@@ -755,6 +788,9 @@ impl Picker {
     fn walk(&mut self, group: &resvg::usvg::Group, by_id: &HashMap<String, usize>, owners: &mut Vec<usize>) {
         use resvg::{tiny_skia, usvg::Node};
         for node in group.children() {
+            if node.id().starts_with("pictogram-shading-") {
+                continue;
+            }
             let own = by_id.get(node.id()).copied().filter(|i| owners.last() != Some(i));
             owners.extend(own);
             match node {
@@ -836,6 +872,11 @@ type Edit = (Range<usize>, String);
 /// shapes in it. A shape keeps how it looks: the color it showed becomes the
 /// role's color in the file, unless the role has one already.
 pub fn mark(bytes: &[u8], shapes: &[usize], role: Option<ColorRole>) -> Result<Vec<u8>> {
+    mark_with(bytes, shapes, role, Shading::Flat)
+}
+
+/// [`mark`], saying what becomes of gradients.
+pub fn mark_with(bytes: &[u8], shapes: &[usize], role: Option<ColorRole>, shading: Shading) -> Result<Vec<u8>> {
     let (text, compressed) = decode(bytes)?;
     let doc = parse(&text)?;
     let d = Drawing::new(&text, &doc);
@@ -845,6 +886,10 @@ pub fn mark(bytes: &[u8], shapes: &[usize], role: Option<ColorRole>) -> Result<V
     let mut edits: Vec<Edit> = Vec::new();
     let mut new_classes: HashMap<usize, Option<ColorRole>> = HashMap::new();
     let mut seen_colors: BTreeMap<ColorRole, String> = BTreeMap::new();
+    // Gradients given a shading copy already, by id, with the copy's id.
+    let mut shaded: HashMap<String, String> = HashMap::new();
+    // Shading gradients whose copies are taken away, with how many.
+    let mut unshaded: HashMap<String, usize> = HashMap::new();
     let mut targets: BTreeSet<usize> = shapes.iter().flat_map(|i| d.targets(*i)).collect();
     // Shapes chosen one by one, rather than with their group.
     let chosen: BTreeSet<usize> = shapes.iter().copied().filter(|i| !GROUPS.contains(&d.shapes[*i].0.tag_name().name())).collect();
@@ -884,11 +929,38 @@ pub fn mark(bytes: &[u8], shapes: &[usize], role: Option<ColorRole>) -> Result<V
                 if is_shade && !chosen.contains(&index) {
                     continue;
                 }
-                if let Some(color) = shown {
-                    seen_colors.entry(role).or_insert(color);
+                if let Some(color) = &shown {
+                    seen_colors.entry(role).or_insert(color.clone());
                 }
                 let set: Vec<(&str, &str)> = paints.iter().map(|p| (*p, "currentColor")).collect();
-                edits.extend(tag_edits(&text, node, Some(Some(role)), &set));
+                let mut extra = Vec::new();
+                if let (Shading::Keep, Some(reference)) = (shading, shown.as_deref()) {
+                    let gradients: Vec<(&str, &str)> = paints
+                        .iter()
+                        .filter_map(|p| {
+                            let paint = if *p == "fill" { fill.as_deref() } else { stroke.as_deref() };
+                            Some((*p, paint.and_then(gradient_id)?))
+                        })
+                        .collect();
+                    if let Some((copy, kept)) = shading_edits(&d, node, &gradients, reference, &mut shaded) {
+                        for paint in kept {
+                            extra.push(if paint == "fill" { (WAS, fill.clone()) } else { (WAS_STROKE, stroke.clone()) });
+                        }
+                        edits.extend(copy);
+                    }
+                }
+                if shading == Shading::Remove {
+                    extra.extend([WAS, WAS_STROKE].into_iter().filter(|a| node.attribute(*a).is_some()).map(|a| (a, None)));
+                    if !extra.is_empty() {
+                        if let Some((edit, gradients)) = unshade_edit(&d, node) {
+                            edits.push(edit);
+                            for gradient in gradients {
+                                *unshaded.entry(gradient).or_default() += 1;
+                            }
+                        }
+                    }
+                }
+                edits.extend(tag_edits(&text, node, Some(Some(role)), &set, &extra));
                 new_classes.insert(index, Some(role));
             }
             None => {
@@ -896,10 +968,29 @@ pub fn mark(bytes: &[u8], shapes: &[usize], role: Option<ColorRole>) -> Result<V
                 let color = d.colors.get(&old).cloned().unwrap_or_else(|| Palette::light(USUAL_ACCENT).color(old).to_owned());
                 let own: Vec<&str> =
                     ["fill", "stroke"].into_iter().filter(|p| d.own(node, p).is_some_and(|v| v.eq_ignore_ascii_case("currentColor"))).collect();
-                let set: Vec<(&str, &str)> = own.iter().map(|p| (*p, color.as_str())).collect();
-                edits.extend(tag_edits(&text, node, Some(None), &set));
+                // A gradient kept under a shading copy comes back.
+                let (was, was_stroke) = (node.attribute(WAS), node.attribute(WAS_STROKE));
+                let set: Vec<(&str, &str)> = own.iter().map(|p| (*p, if *p == "fill" { was } else { was_stroke }.unwrap_or(&color))).collect();
+                let extra: Vec<(&str, Option<String>)> =
+                    [(WAS, was), (WAS_STROKE, was_stroke)].into_iter().filter(|(_, v)| v.is_some()).map(|(k, _)| (k, None)).collect();
+                edits.extend(tag_edits(&text, node, Some(None), &set, &extra));
+                if !extra.is_empty() {
+                    if let Some((edit, gradients)) = unshade_edit(&d, node) {
+                        edits.push(edit);
+                        for gradient in gradients {
+                            *unshaded.entry(gradient).or_default() += 1;
+                        }
+                    }
+                }
                 new_classes.insert(index, None);
             }
+        }
+    }
+    // A shading gradient nothing uses any more goes too.
+    for (id, removed) in unshaded {
+        let used = d.text.matches(&format!("url(#{id})")).count();
+        if let Some(gradient) = d.doc.descendants().find(|n| n.attribute("id") == Some(id.as_str())).filter(|_| used <= removed) {
+            edits.push((with_line(d.text, gradient.range()), String::new()));
         }
     }
     if edits.is_empty() {
@@ -998,7 +1089,7 @@ fn finish(text: &str, mut edits: Vec<Edit>, compressed: bool) -> Result<Vec<u8>>
 /// leave the class alone, `Some(None)` to take the role away and `Some(role)`
 /// to give one. Each paint in `set` goes in its `style`; an attribute of the
 /// same name goes away, since it would be in the way.
-fn tag_edits(text: &str, node: Node, class: Option<Option<ColorRole>>, set: &[(&str, &str)]) -> Vec<Edit> {
+fn tag_edits(text: &str, node: Node, class: Option<Option<ColorRole>>, set: &[(&str, &str)], extra: &[(&str, Option<String>)]) -> Vec<Edit> {
     let mut edits = Vec::new();
     let mut added = String::new();
     let mut attribute =
@@ -1031,12 +1122,232 @@ fn tag_edits(text: &str, node: Node, class: Option<Option<ColorRole>>, set: &[(&
             attribute(paint, None, &mut added);
         }
     }
+    for (name, value) in extra {
+        attribute(name, value.clone(), &mut added);
+    }
     if !added.is_empty() {
         let start = node.range().start + 1;
         let name_end = text[start..].find(|c: char| c.is_ascii_whitespace() || c == '/' || c == '>').map_or(start, |n| start + n);
         edits.push((name_end..name_end, added));
     }
     edits
+}
+
+/// The id in a paint such as `url(#a)`.
+fn gradient_id(paint: &str) -> Option<&str> {
+    let inside = paint.trim().strip_prefix("url(")?.split(')').next()?;
+    inside.trim().trim_matches(['"', '\'']).strip_prefix('#')
+}
+
+/// How light a color is, as compositing sees it: 0 black, 1 white. Any CSS
+/// color will do, such as `#3584e4`, `rgb(255, 247, 208)` or `white`.
+fn lightness(color: &str) -> Option<f64> {
+    let c: svgtypes::Color = color.trim().parse().ok()?;
+    Some((0.2126 * f64::from(c.red) + 0.7152 * f64::from(c.green) + 0.0722 * f64::from(c.blue)) / 255.0)
+}
+
+/// Attributes of a gradient that give its geometry.
+const GRADIENT: [&str; 13] = ["x1", "y1", "x2", "y2", "cx", "cy", "r", "fx", "fy", "fr", "gradientUnits", "gradientTransform", "spreadMethod"];
+
+/// The edits that keep a shape's gradients as shading: for each gradient
+/// paint, a copy of the gradient whose stops are white or black, as
+/// see-through as needed to lighten or darken `reference` to each stop's
+/// color, and a copy of the shape painted with them, laid over the shape.
+/// Also says which paints keep their shading. `None` when none can, as for a
+/// shape with things inside it.
+fn shading_edits(
+    d: &Drawing,
+    node: Node,
+    gradients: &[(&'static str, &str)],
+    reference: &str,
+    shaded: &mut HashMap<String, String>,
+) -> Option<(Vec<Edit>, Vec<&'static str>)> {
+    if node.children().any(|c| c.is_element()) || matches!(node.tag_name().name(), "use" | "text") {
+        return None;
+    }
+    let base = lightness(reference)?;
+    let mut edits = Vec::new();
+    let mut copies: Vec<(&'static str, String)> = Vec::new();
+    for (paint, id) in gradients {
+        let copy = match shaded.get(*id) {
+            Some(copy) => Some(copy.clone()),
+            None => shading_gradient(d, id, base).map(|(copy, edit)| {
+                edits.push(edit);
+                shaded.insert((*id).to_owned(), copy.clone());
+                copy
+            }),
+        };
+        copies.extend(copy.map(|c| (*paint, c)));
+    }
+    if copies.is_empty() {
+        return None;
+    }
+    let copy_of = |paint: &str| copies.iter().find(|(p, _)| *p == paint).map(|(_, c)| c.as_str());
+    let (fill, stroke) = (copy_of("fill"), copy_of("stroke"));
+    // The shape again, filled with the shading and drawn nothing else.
+    let tag = qualified_name(d.text, node);
+    let mut out = format!("<{tag}");
+    // A stroke's look stays only when it keeps its shading.
+    let other_stroke = |name: &str| name.starts_with("stroke-") && stroke.is_none();
+    for a in node.attributes() {
+        let name = a.name();
+        let skip = a.namespace().is_some()
+            || matches!(name, "id" | "class" | "style" | "fill" | "stroke" | "filter" | "mask")
+            || other_stroke(name)
+            || name.starts_with("data-pictogram");
+        if !skip {
+            out.push_str(&format!(" {name}=\"{}\"", escape(a.value())));
+        }
+    }
+    let style: Vec<String> = node
+        .attribute("style")
+        .map(declarations)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(k, _)| !(k == "fill" || k == "stroke" || other_stroke(k) || k == "filter" || k == "mask"))
+        .map(|(k, v)| format!("{k}:{v}"))
+        .collect();
+    if !style.is_empty() {
+        out.push_str(&format!(" style=\"{}\"", escape(&style.join(";"))));
+    }
+    let paint = |copy: Option<&str>| copy.map_or("none".to_owned(), |c| format!("url(#{c})"));
+    out.push_str(&format!(" fill=\"{}\" stroke=\"{}\" {SHADING}=\"\"/>", paint(fill), paint(stroke)));
+    let indent = indent_before(node);
+    edits.push((node.range().end..node.range().end, format!("\n{indent}{out}")));
+    Some((edits, copies.into_iter().map(|(p, _)| p).collect()))
+}
+
+/// A copy of gradient `id` as white and black stops that lighten or darken a
+/// color as light as `base` to each stop's color, with the edit that adds it
+/// after the gradient.
+fn shading_gradient(d: &Drawing, id: &str, base: f64) -> Option<(String, Edit)> {
+    // The gradient and the ones it takes things from.
+    let mut chain = Vec::new();
+    let mut next = Some(id.to_owned());
+    while let Some(at) = next.take().filter(|_| chain.len() < 8) {
+        // A link to nothing ends the chain, as it does for renderers.
+        let Some(found) = d.doc.descendants().find(|n| n.attribute("id") == Some(at.as_str()) && n.tag_name().name().ends_with("Gradient")) else {
+            break;
+        };
+        next = found.attributes().find(|a| a.name() == "href").and_then(|a| a.value().strip_prefix('#')).map(str::to_owned);
+        chain.push(found);
+    }
+    let first = *chain.first()?;
+    let stops: Vec<Node> = chain.iter().find_map(|g| {
+        let stops: Vec<Node> = g.children().filter(|n| n.tag_name().name() == "stop").collect();
+        (!stops.is_empty()).then_some(stops)
+    })?;
+    let mut copy_id = format!("{id}-shading");
+    while d.doc.descendants().any(|n| n.attribute("id") == Some(copy_id.as_str())) {
+        copy_id.push('-');
+    }
+    let tag = qualified_name(d.text, first);
+    let mut out = format!("<{tag} id=\"{copy_id}\"");
+    for name in GRADIENT {
+        if let Some(value) = chain.iter().find_map(|g| g.attributes().find(|a| a.name() == name && a.namespace().is_none()).map(|a| a.value())) {
+            out.push_str(&format!(" {name}=\"{}\"", escape(value)));
+        }
+    }
+    out.push('>');
+    let offset = |stop: Node| {
+        let text = d.own(stop, "offset").unwrap_or_else(|| "0".to_owned());
+        let n = text.trim_end_matches('%').trim().parse::<f64>().unwrap_or(0.0);
+        (if text.ends_with('%') { n / 100.0 } else { n }).clamp(0.0, 1.0)
+    };
+    // How much white (above 0) or black (below) each stop needs.
+    let shade = |stop: Node| {
+        let color = d.own(stop, "stop-color").unwrap_or_else(|| "black".to_owned());
+        let light = lightness(&color).unwrap_or(base);
+        if light >= base {
+            if base >= 0.999 {
+                0.0
+            } else {
+                (light - base) / (1.0 - base)
+            }
+        } else if base <= 0.001 {
+            0.0
+        } else {
+            -(base - light) / base
+        }
+    };
+    // White stops lighten and black ones darken. A stop that changes
+    // nothing is see-through, but its color still blends with its
+    // neighbors', so it takes theirs: two stops in one place where
+    // lightening turns to darkening.
+    let stop = |at: f64, white: bool, amount: f64| {
+        let color = if white { "#ffffff" } else { "#000000" };
+        format!("<stop offset=\"{}\" style=\"stop-color:{color};stop-opacity:{}\"/>", round(at), round(amount.abs().min(1.0)))
+    };
+    let mut points: Vec<(f64, f64)> = Vec::new();
+    for s in stops {
+        let (at, amount) = (offset(s), shade(s));
+        // Where lighter turns to darker between two stops, the
+        // shading passes through nothing.
+        if let Some(&(was_at, was)) = points.last() {
+            if was * amount < 0.0 {
+                points.push((was_at + (at - was_at) * (was / (was - amount)), 0.0));
+            }
+        }
+        points.push((at.max(points.last().map_or(0.0, |p| p.0)), amount));
+    }
+    let sign = |i: usize, step: isize| {
+        let mut i = i as isize + step;
+        while i >= 0 && (i as usize) < points.len() {
+            let a = points[i as usize].1;
+            if a.abs() > 1e-9 {
+                return Some(a > 0.0);
+            }
+            i += step;
+        }
+        None
+    };
+    for (i, &(at, amount)) in points.iter().enumerate() {
+        if amount.abs() > 1e-9 {
+            out.push_str(&stop(at, amount > 0.0, amount));
+            continue;
+        }
+        let (before, after) = (sign(i, -1), sign(i, 1));
+        let before = before.or(after).unwrap_or(true);
+        out.push_str(&stop(at, before, 0.0));
+        if let Some(after) = after.filter(|a| *a != before) {
+            out.push_str(&stop(at, after, 0.0));
+        }
+    }
+    out.push_str(&format!("</{tag}>"));
+    let indent = indent_before(first);
+    Some((copy_id, (first.range().end..first.range().end, format!("\n{indent}{out}"))))
+}
+
+/// The edit that takes away a shape's shading copy, with the ids of the
+/// gradients the copy is painted with.
+fn unshade_edit(d: &Drawing, node: Node) -> Option<(Edit, Vec<String>)> {
+    let copy = node.next_siblings().skip(1).find(|n| n.is_element()).filter(|n| n.attribute(SHADING).is_some())?;
+    let gradients = ["fill", "stroke"].into_iter().filter_map(|p| copy.attribute(p).and_then(gradient_id)).map(str::to_owned).collect();
+    Some(((with_line(d.text, copy.range()), String::new()), gradients))
+}
+
+/// A range, with the spaces and line break before it.
+fn with_line(text: &str, range: Range<usize>) -> Range<usize> {
+    let mut start = range.start;
+    while start > 0 && matches!(text.as_bytes()[start - 1], b' ' | b'\t') {
+        start -= 1;
+    }
+    if start > 0 && text.as_bytes()[start - 1] == b'\n' {
+        start -= 1;
+    }
+    start..range.end
+}
+
+/// An element's name as the file writes it, with any prefix.
+fn qualified_name(text: &str, node: Node) -> String {
+    let start = node.range().start + 1;
+    let end = text[start..].find(|c: char| c.is_ascii_whitespace() || c == '/' || c == '>').map_or(text.len(), |n| start + n);
+    text[start..end].to_owned()
+}
+
+fn round(n: f64) -> String {
+    let n = (n * 1000.0).round() / 1000.0;
+    format!("{}", if n == 0.0 { 0.0 } else { n })
 }
 
 fn escape(value: &str) -> String {
@@ -1216,6 +1527,78 @@ mod tests {
         let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><defs><linearGradient id="a"><stop stop-color="#111"/><stop offset="1" style="stop-color:#2a2a2e"/></linearGradient><linearGradient id="b" xlink:href="#a"/></defs><rect fill="url(#b)" width="4" height="4"/></svg>"##;
         let marked = text(mark(svg.as_bytes(), &[0], Some(ColorRole::Background)).unwrap());
         assert!(marked.contains(".ColorScheme-Background { color:#2a2a2e; }"), "{marked}");
+    }
+
+    const RAMP: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="16" height="16">
+  <defs>
+    <linearGradient id="g"><stop offset="0" stop-color="#99c1f1"/><stop offset=".5" stop-color="#3584e4"/><stop offset="1" stop-color="#1a5fb4"/></linearGradient>
+    <linearGradient id="r" xlink:href="#g" x1="0" y1="0" x2="0" y2="16" gradientUnits="userSpaceOnUse"/>
+  </defs>
+  <rect width="16" height="16" fill="#ffffff"/>
+  <rect x="2" y="2" width="12" height="12" style="fill:url(#r)"/>
+</svg>
+"##;
+
+    /// Each row's color down the middle of a drawing, as resvg draws it.
+    fn column(svg: &[u8]) -> Vec<[u8; 4]> {
+        let tree = resvg::usvg::Tree::from_data(svg, &Default::default(), &Default::default()).unwrap();
+        let mut pixmap = resvg::tiny_skia::Pixmap::new(16, 16).unwrap();
+        resvg::render(&tree, Default::default(), &mut pixmap.as_mut());
+        (0..16).map(|y| pixmap.pixel(8, y).unwrap().demultiply()).map(|c| [c.red(), c.green(), c.blue(), c.alpha()]).collect()
+    }
+
+    #[test]
+    fn a_gradient_can_keep_its_shading() {
+        let marked = mark_with(RAMP.as_bytes(), &[1], Some(ColorRole::Accent), Shading::Keep).unwrap();
+        let saved = text(marked.clone());
+        assert!(saved.contains(".ColorScheme-Accent { color:#3584e4; }"), "{saved}");
+        assert!(saved.contains(r#"id="r-shading""#) && saved.contains(SHADING), "{saved}");
+        // The copy isn't a shape to mark, and nothing is wrong with the file.
+        assert_eq!(read(&marked).unwrap().shapes.len(), 2);
+        let flat = mark(RAMP.as_bytes(), &[1], Some(ColorRole::Accent)).unwrap();
+        assert_eq!(problems(&marked).unwrap(), problems(&flat).unwrap(), "the white backdrop is left as it is");
+        assert_eq!(Picker::new(&marked).unwrap().at(8.0, 8.0, 0.5), [1, 0]);
+        // Drawn as saved, it is as light and dark as it was. Black darkens
+        // every channel alike, and the dark blue is a little bluer than that,
+        // so the colors are only close.
+        let luma = |c: &[u8; 4]| 0.2126 * f64::from(c[0]) + 0.7152 * f64::from(c[1]) + 0.0722 * f64::from(c[2]);
+        for (y, (a, b)) in column(RAMP.as_bytes()).iter().zip(column(&marked)).enumerate() {
+            assert!((luma(a) - luma(&b)).abs() <= 2.5, "row {y}: {a:?} and {b:?}");
+            assert!(a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 16), "row {y}: {a:?} and {b:?}");
+        }
+        // With another accent, the top is lighter than the middle and the
+        // bottom darker, and the middle is the accent.
+        let red = recolor(&marked, &Palette::light("#e01b24")).unwrap();
+        let rows = column(&red);
+        let light = |c: [u8; 4]| u32::from(c[0]) + u32::from(c[1]) + u32::from(c[2]);
+        assert!(light(rows[3]) > light(rows[8]) && light(rows[8]) > light(rows[13]), "{rows:?}");
+        assert!(rows[8][0] > 180 && rows[8][1] < 80, "{:?}", rows[8]);
+        // A flat mark has no ramp.
+        let flat = recolor(&flat, &Palette::light("#e01b24")).unwrap();
+        assert_eq!(column(&flat)[3], column(&flat)[13]);
+        // Marking again with another role keeps one copy.
+        let again = text(mark_with(&marked, &[1], Some(ColorRole::Highlight), Shading::Keep).unwrap());
+        assert_eq!(again.matches(SHADING).count(), 1, "{again}");
+        assert!(read(&marked).unwrap().shapes[1].shading);
+        // Taking only the shading away leaves the role's flat color.
+        let removed = mark_with(&marked, &[1], Some(ColorRole::Accent), Shading::Remove).unwrap();
+        let removed_text = text(removed.clone());
+        assert!(!removed_text.contains("shading") && !removed_text.contains(WAS) && removed_text.contains("fill:currentColor"), "{removed_text}");
+        assert!(!read(&removed).unwrap().shapes[1].shading);
+        // Taking the mark away gives the gradient back and takes the copy away.
+        let back = text(mark(&marked, &[1], None).unwrap());
+        assert!(back.contains("url(#r)") && !back.contains("shading") && !back.contains(WAS) && !back.contains(SHEET), "{back}");
+        assert_eq!(column(back.as_bytes()), column(RAMP.as_bytes()));
+    }
+
+    #[test]
+    fn a_stroke_with_the_same_gradient_keeps_its_shading_too() {
+        let svg = RAMP.replace(r#"style="fill:url(#r)""#, r#"fill="url(#r)" stroke="url(#r)" stroke-width="2""#);
+        let marked = mark_with(svg.as_bytes(), &[1], Some(ColorRole::Accent), Shading::Keep).unwrap();
+        let saved = text(marked.clone());
+        assert!(saved.contains(r#"fill="url(#r-shading)" stroke="url(#r-shading)""#) && saved.contains(r#"stroke-width="2""#), "{saved}");
+        let back = text(mark(&marked, &[1], None).unwrap());
+        assert!(back.contains(r#"fill:url(#r);stroke:url(#r)"#) && !back.contains("shading"), "{back}");
     }
 
     #[test]

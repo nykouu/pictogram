@@ -32,7 +32,7 @@ pub use index_theme::{DirInfo, IndexTheme};
 pub use layout::{Layer, Layout, LayoutKind, Role};
 pub use pack::{Drawing, Pack, ReplaceReport, SaveReport, Side, Source};
 pub use recolor::{colors, find_accent, hue_and_saturation, matching_colors, recolor, Accent, AccentRule, HueRange, ACCENTS};
-pub use scheme::{ColorRole, Palette, Scheme, SchemeProblem, SchemeShape};
+pub use scheme::{ColorRole, Palette, Scheme, SchemeProblem, SchemeShape, Shading};
 pub use settings::SETTINGS_FILE;
 pub use tree::Node;
 pub use view::{Problem, Resolution, Variant, View};

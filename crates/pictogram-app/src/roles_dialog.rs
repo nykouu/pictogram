@@ -9,17 +9,18 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use pictogram_core::{
     scheme::{self, Picker},
-    ColorRole, Palette, Scheme, SchemeShape, Side, ACCENTS,
+    ColorRole, Palette, Scheme, SchemeShape, Shading, Side, ACCENTS,
 };
 
 const PREVIEW: i32 = 300;
 const SMALL: i32 = 64;
 
 type Load = Box<dyn Fn(Side) -> Result<Vec<u8>, String>>;
-type Mark = Box<dyn Fn(Side, &[usize], Option<ColorRole>) -> Result<(), String>>;
+type Mark = Box<dyn Fn(Side, &[usize], Option<ColorRole>, Shading) -> Result<(), String>>;
 /// Opens the dialog for marking the same shape in other icons: the side, the
-/// drawing, the shape and what it is now.
-type Batch = Box<dyn Fn(Side, Vec<u8>, &SchemeShape)>;
+/// drawing, the shape and what it is now, and whether gradients keep their
+/// shading.
+type Batch = Box<dyn Fn(Side, Vec<u8>, &SchemeShape, bool)>;
 
 /// The icon to work on and how to reach the pack.
 pub struct Subject {
@@ -55,6 +56,14 @@ pub struct State {
     unmark: gtk::Button,
     more: gtk::MenuButton,
     others: gtk::Button,
+    /// Shown when the chosen shape, or one in the chosen group, is filled
+    /// with a gradient.
+    shading_row: gtk::Box,
+    shading: gtk::Switch,
+    /// The switch's last setting for shapes not marked yet.
+    keep_shading: Cell<bool>,
+    /// Set while the switch is set to show the chosen shape.
+    showing: Cell<bool>,
 }
 
 /// Shows the dialog. The window keeps the answer, to have it read the icon
@@ -109,12 +118,27 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject) -> Weak<State> {
         .tooltip_text("Give this shape, or its color, a role in many icons at once")
         .halign(gtk::Align::Start)
         .build();
+    let shading = gtk::Switch::builder().valign(gtk::Align::Center).build();
+    let shading_text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).hexpand(true).build();
+    shading_text.append(&gtk::Label::builder().label("Keep Gradient Shading").xalign(0.0).mnemonic_widget(&shading).build());
+    shading_text.append(
+        &gtk::Label::builder()
+            .label("The new color keeps the gradient’s lighter and darker steps")
+            .xalign(0.0)
+            .wrap(true)
+            .css_classes(["caption", "dim-label"])
+            .build(),
+    );
+    let shading_row = gtk::Box::builder().spacing(12).visible(false).build();
+    shading_row.append(&shading_text);
+    shading_row.append(&shading);
     let problems = gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["caption"]).build();
     let right = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_top(12).margin_bottom(18).margin_end(18).hexpand(true).build();
     right.append(&gtk::Label::builder().label("Shapes").xalign(0.0).css_classes(["heading"]).build());
     right.append(&scroller);
     right.append(&gtk::Label::builder().label("Color for the Chosen Shape").xalign(0.0).css_classes(["heading"]).build());
     right.append(&role_row);
+    right.append(&shading_row);
     right.append(&others);
     right.append(&problems);
 
@@ -162,13 +186,32 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject) -> Weak<State> {
         unmark: unmark.clone(),
         more,
         others: others.clone(),
+        shading_row,
+        shading: shading.clone(),
+        keep_shading: Cell::new(false),
+        showing: Cell::new(false),
+    });
+    let s = Rc::downgrade(&state);
+    shading.connect_active_notify(move |switch| {
+        let Some(s) = s.upgrade().filter(|s| !s.showing.get()) else { return };
+        let shape = s.selected.get().and_then(|i| s.scheme.borrow().shapes.get(i).cloned());
+        match shape {
+            // Turning it off for a shape that keeps its shading takes the
+            // shading away. Turning it on again is an undo.
+            Some(shape) if shape.shading && !switch.is_active() => {
+                if let Err(error) = (s.subject.mark)(s.side.get(), &[shape.index], shape.role, Shading::Remove) {
+                    s.status.set_label(&error);
+                }
+            }
+            _ => s.keep_shading.set(switch.is_active()),
+        }
     });
     let s = Rc::downgrade(&state);
     others.connect_clicked(move |_| {
         let Some(s) = s.upgrade() else { return };
         let Some(index) = s.selected.get() else { return };
         let Some(shape) = s.scheme.borrow().shapes.get(index).cloned() else { return };
-        (s.subject.batch)(s.side.get(), s.bytes.borrow().clone(), &shape);
+        (s.subject.batch)(s.side.get(), s.bytes.borrow().clone(), &shape, s.shading.is_active());
     });
 
     let s = Rc::downgrade(&state);
@@ -344,10 +387,20 @@ impl State {
         let marked =
             shape.is_some_and(|s| s.role.is_some() || (s.is_group && scheme.shapes.iter().any(|o| o.index > s.index && o.depth > s.depth && o.role.is_some())));
         self.unmark.set_sensitive(marked);
+        let gradient = shape.is_some_and(|s| {
+            let gradient = |o: &SchemeShape| o.fill.as_deref().is_some_and(|f| f.trim_start().starts_with("url("));
+            gradient(s) || (s.is_group && scheme.shapes.iter().skip_while(|o| o.index <= s.index).take_while(|o| o.depth > s.depth).any(gradient))
+        });
+        let kept = shape.is_some_and(|s| s.shading);
+        self.shading_row.set_visible(gradient || kept);
+        self.showing.set(true);
+        self.shading.set_active(kept || (gradient && self.keep_shading.get()));
+        self.showing.set(false);
         self.status.set_label(&match shape {
             None => "Click a shape, or choose one in the list. Click again for its group, and again for what is under it".to_owned(),
             Some(s) if s.is_group => format!("{}: a color goes to every shape in it, apart from see-through shades", describe(s)),
             Some(s) => match s.role {
+                Some(role) if s.shading => format!("{} takes the {} color, with its gradient’s shading", describe(s), role.title().to_lowercase()),
                 Some(role) => format!("{} takes the {} color", describe(s), role.title().to_lowercase()),
                 None => format!("{} keeps its own color", describe(s)),
             },
@@ -357,7 +410,12 @@ impl State {
 
     fn apply(&self, role: Option<ColorRole>) {
         let Some(index) = self.selected.get() else { return };
-        if let Err(error) = (self.subject.mark)(self.side.get(), &[index], role) {
+        let shading = if self.shading_row.is_visible() && self.shading.is_active() { Shading::Keep } else { Shading::Flat };
+        // An unmarked shape's choice is the one to remember.
+        if self.scheme.borrow().shapes.get(index).is_some_and(|s| s.role.is_none()) && self.shading_row.is_visible() {
+            self.keep_shading.set(self.shading.is_active());
+        }
+        if let Err(error) = (self.subject.mark)(self.side.get(), &[index], role, shading) {
             self.status.set_label(&error);
         }
     }

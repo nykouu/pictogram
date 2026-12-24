@@ -10,7 +10,7 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 use pictogram_core::{
     scheme::{self, Matcher},
-    ColorRole, IconId, Pack, Palette, Side,
+    ColorRole, IconId, Pack, Palette, Shading, Side,
 };
 
 /// How many icons each page of pictures shows.
@@ -18,6 +18,8 @@ const PAGE: usize = 60;
 const PICTURE: i32 = 40;
 
 type Marks = Vec<(IconId, Side, Vec<usize>)>;
+/// Makes the marks as one step. Says how many icons changed.
+type Mark = Box<dyn Fn(Marks, Option<ColorRole>, Shading) -> Result<usize, String>>;
 
 /// Where the shape comes from and how to reach the pack.
 pub struct Subject {
@@ -31,14 +33,16 @@ pub struct Subject {
     pub color: Option<String>,
     /// The role to start with.
     pub role: Option<ColorRole>,
+    /// Whether gradients keep their shading, when the chosen shape has one.
+    /// `None` hides the choice.
+    pub shading: Option<bool>,
     /// The accent the pictures show.
     pub accent: &'static str,
     /// Groups of icons to look in, each with a name.
     pub scopes: Vec<(String, Vec<IconId>)>,
     /// A copy of the pack, for looking through it away from the window.
     pub pack: Box<dyn Fn() -> Option<Pack>>,
-    /// Makes the marks as one step. Says how many icons changed.
-    pub mark: Box<dyn Fn(Marks, Option<ColorRole>) -> Result<usize, String>>,
+    pub mark: Mark,
 }
 
 struct State {
@@ -56,6 +60,7 @@ struct State {
     how: adw::ComboRow,
     role: adw::ComboRow,
     scope: adw::ComboRow,
+    shading: adw::SwitchRow,
     summary: gtk::Label,
     spinner: gtk::Spinner,
     pictures: gtk::FlowBox,
@@ -98,6 +103,13 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject) {
     group.add(&how);
     group.add(&scope);
     group.add(&role);
+    let shading = adw::SwitchRow::builder()
+        .title("Keep Gradient Shading")
+        .subtitle("The new color keeps the gradient’s lighter and darker steps")
+        .active(subject.shading.unwrap_or(false))
+        .visible(subject.shading.is_some())
+        .build();
+    group.add(&shading);
 
     let spinner = gtk::Spinner::builder().spinning(true).visible(false).build();
     let summary = gtk::Label::builder().xalign(0.0).wrap(true).hexpand(true).build();
@@ -143,6 +155,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject) {
         how: how.clone(),
         role: role.clone(),
         scope: scope.clone(),
+        shading: shading.clone(),
         summary,
         spinner,
         pictures,
@@ -170,12 +183,18 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject) {
             s.update_button();
         }
     });
+    let s = Rc::downgrade(&state);
+    shading.connect_active_notify(move |_| {
+        if let Some(s) = s.upgrade() {
+            s.redraw();
+        }
+    });
     let (s, d) = (Rc::downgrade(&state), dialog.downgrade());
     apply.connect_clicked(move |_| {
         let (Some(s), Some(d)) = (s.upgrade(), d.upgrade()) else { return };
         let left_out = s.left_out.borrow();
         let marks: Marks = s.found.borrow().iter().enumerate().filter(|(i, _)| !left_out.contains(i)).map(|(_, m)| m.clone()).collect();
-        match (s.subject.mark)(marks, role_at(s.role.selected())) {
+        match (s.subject.mark)(marks, role_at(s.role.selected()), s.shading()) {
             Ok(_) => {
                 d.close();
             }
@@ -189,6 +208,14 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject) {
 }
 
 impl State {
+    fn shading(&self) -> Shading {
+        if self.shading.is_visible() && self.shading.is_active() {
+            Shading::Keep
+        } else {
+            Shading::Flat
+        }
+    }
+
     fn search(self: &Rc<Self>) {
         let (Some((_, matcher)), Some((_, ids))) = (self.matchers.get(self.how.selected() as usize), self.subject.scopes.get(self.scope.selected() as usize))
         else {
@@ -246,10 +273,11 @@ impl State {
         let drawings = self.drawings.borrow();
         let left_out = self.left_out.borrow();
         let role = role_at(self.role.selected());
+        let shading = self.shading();
         let scale = self.pictures.scale_factor().max(1);
         self.pictures.remove_all();
         for (index, ((id, _, shapes), bytes)) in found.iter().zip(drawings.iter()).enumerate() {
-            let marked = scheme::mark(bytes, shapes, role).unwrap_or_else(|_| bytes.clone());
+            let marked = scheme::mark_with(bytes, shapes, role, shading).unwrap_or_else(|_| bytes.clone());
             let shown = scheme::recolor(&marked, &Palette::dark(self.subject.accent)).unwrap_or(marked);
             let image = gtk::Image::builder().pixel_size(PICTURE).build();
             image.set_paintable(crate::roles_dialog::texture(&shown, PICTURE * scale).as_ref());

@@ -14,7 +14,7 @@ use crate::{
     error::IoContext,
     find_accent,
     recolor::{self, AccentRule},
-    scheme::{self, ColorRole, Scheme, SchemeProblem},
+    scheme::{self, ColorRole, Scheme, SchemeProblem, Shading},
     settings::{Planned, Settings, SETTINGS_FILE},
     tree::Tree,
     BuildSide, Composer, Error, IconId, IndexTheme, Layer, Layout, Node, Recipe, Resolution, Result, Role, Template, Variant, View,
@@ -536,9 +536,9 @@ impl Pack {
 
     /// Gives shapes of one side of an icon a role, or takes it away with
     /// `None`. Accent versions are made again, as after a replace.
-    pub fn mark_shapes(&mut self, id: &IconId, side: Side, shapes: &[usize], role: Option<ColorRole>) -> Result<ReplaceReport> {
+    pub fn mark_shapes(&mut self, id: &IconId, side: Side, shapes: &[usize], role: Option<ColorRole>, shading: Shading) -> Result<ReplaceReport> {
         let before = self.read(&self.drawn_from(id, side)?)?;
-        let after = scheme::mark(&before, shapes, role)?;
+        let after = scheme::mark_with(&before, shapes, role, shading)?;
         let mut edits = Vec::new();
         let report = self.replace_edits(id, side, &after, &mut edits)?;
         let verb = match role {
@@ -575,14 +575,14 @@ impl Pack {
 
     /// Marks shapes in many icons as one step to undo. Says how many icons
     /// changed.
-    pub fn mark_many(&mut self, marks: &[(IconId, Side, Vec<usize>)], role: Option<ColorRole>) -> Result<usize> {
+    pub fn mark_many(&mut self, marks: &[(IconId, Side, Vec<usize>)], role: Option<ColorRole>, shading: Shading) -> Result<usize> {
         let views = (self.light_view(), self.dark_view());
         let mut edits = Vec::new();
         let mut changed = 0;
         for (id, side, shapes) in marks.iter().filter(|(_, _, s)| !s.is_empty()) {
             let view = if *side == Side::Light { &views.0 } else { &views.1 };
             let before = self.read(&Self::drawn_in(view, id)?)?;
-            let after = scheme::mark(&before, shapes, role)?;
+            let after = scheme::mark_with(&before, shapes, role, shading)?;
             if *after != *before {
                 self.picture_edits(&views, id, *side, &after, &mut edits)?;
                 changed += 1;
@@ -603,7 +603,7 @@ impl Pack {
         let bytes = self.read(&self.drawn_from(id, side)?)?;
         let shapes = scheme::shapes_with_color(&bytes, color)?;
         if !shapes.is_empty() {
-            self.mark_shapes(id, side, &shapes, Some(role))?;
+            self.mark_shapes(id, side, &shapes, Some(role), Shading::Flat)?;
         }
         Ok(shapes.len())
     }
