@@ -127,7 +127,7 @@ impl Composer {
         let background = self.background(&side.background)?;
         let doc = parse(&background)?;
         let root = doc.root_element();
-        let [x, y, w, h] = canvas(root).ok_or_else(|| Error::BadSvg("the background has no size".into()))?;
+        let [x, y, w, h] = canvas(root).ok_or_else(|| Error::BadSvg(crate::tr("the background has no size").into()))?;
         let unit = w.min(h) / GRID;
         let place = Place { center: (x + w / 2.0 + recipe.x * unit, y + h / 2.0 + recipe.y * unit), size: recipe.size * TILE * unit, crop: recipe.crop };
         let color = match &side.logo_color {
@@ -135,7 +135,7 @@ impl Composer {
             None => None,
         };
         let group = logo_group(logo, &place, color.as_deref(), root.default_namespace() == Some(SVG))?;
-        let end = root.last_child().ok_or_else(|| Error::BadSvg("the background is empty".into()))?.range().end;
+        let end = root.last_child().ok_or_else(|| Error::BadSvg(crate::tr("the background is empty").into()))?.range().end;
         let gap = if background[..end].ends_with('\n') { "" } else { "\n" };
         let icon = format!("{}{gap}  {group}\n{}", &background[..end], &background[end..]);
         parse(&icon)?;
@@ -154,7 +154,7 @@ fn is_plain(svg: &str) -> bool {
 pub fn logo_canvas(svg: &str) -> Result<[f64; 4]> {
     let text = expand_entities(svg);
     let doc = parse(&text)?;
-    canvas(doc.root_element()).ok_or_else(|| Error::BadSvg("it has no size".into()))
+    canvas(doc.root_element()).ok_or_else(|| Error::BadSvg(crate::tr("it has no size").into()))
 }
 
 struct Place {
@@ -168,7 +168,7 @@ fn parse(text: &str) -> Result<Document<'_>> {
     let doc = Document::parse_with_options(text, options).map_err(|e| Error::BadSvg(e.to_string()))?;
     let name = doc.root_element().tag_name();
     if name.name() != "svg" || name.namespace() != Some(SVG) {
-        return Err(Error::BadSvg("its first element isn't <svg>".into()));
+        return Err(Error::BadSvg(crate::tr("its first element isn't <svg>").into()));
     }
     Ok(doc)
 }
@@ -230,10 +230,10 @@ fn logo_group(svg: &str, place: &Place, color: Option<&str>, svg_is_default: boo
     let own = canvas(root);
     let [x, y, w, h] = match place.crop.filter(|c| c[2] > 0.0 && c[3] > 0.0) {
         Some(crop) => crop,
-        None => own.ok_or_else(|| Error::BadSvg("it has no size".into()))?,
+        None => own.ok_or_else(|| Error::BadSvg(crate::tr("it has no size").into()))?,
     };
     let (Some(first), Some(last)) = (root.first_child(), root.last_child()) else {
-        return Err(Error::BadSvg("it is empty".into()));
+        return Err(Error::BadSvg(crate::tr("it is empty").into()));
     };
     let inner = first.range().start..last.range().end;
     let mut edits = Vec::new();

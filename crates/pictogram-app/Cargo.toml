@@ -16,6 +16,7 @@ gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
 librsvg = { version = "2.63", default-features = false }
 cairo-rs = { version = "0.22", features = ["png"] }
 async-channel = "2"
+gettext-rs = { version = "0.9.0", default-features = false, features = ["gettext-system"] }
 
 [package.metadata.deb]
 name = "pictogram"
@@ -43,4 +44,9 @@ assets = [
     ["../../data/icons/hicolor/256x256/apps/io.github.nykouu.Pictogram.png", "usr/share/icons/hicolor/256x256/apps/", "644"],
     ["../../data/icons/hicolor/512x512/apps/io.github.nykouu.Pictogram.png", "usr/share/icons/hicolor/512x512/apps/", "644"],
     ["../../README.md", "usr/share/doc/pictogram/", "644"],
+    # Made by po/build.sh, which packaging/deb/build.sh runs first.
+    ["../../target/locale/de/LC_MESSAGES/pictogram.mo", "usr/share/locale/de/LC_MESSAGES/", "644"],
+    ["../../target/locale/es/LC_MESSAGES/pictogram.mo", "usr/share/locale/es/LC_MESSAGES/", "644"],
+    ["../../target/locale/fr/LC_MESSAGES/pictogram.mo", "usr/share/locale/fr/LC_MESSAGES/", "644"],
+    ["../../target/locale/pt_BR/LC_MESSAGES/pictogram.mo", "usr/share/locale/pt_BR/LC_MESSAGES/", "644"],
 ]

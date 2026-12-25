@@ -40,6 +40,13 @@ export DESKTOP=/usr/share/applications/$ID.desktop
 export OUTPATH="$OUT"
 export OUTNAME="Pictogram-$VERSION-$ARCH.AppImage"
 ./quick-sharun /usr/bin/pictogram-gtk
+# The translations, and where to find them: started through the bundled
+# loader, the program's own folder is not where they are.
+for mo in /usr/share/locale/*/LC_MESSAGES/pictogram.mo; do
+    lang=${mo#/usr/share/locale/}
+    install -Dm644 "$mo" "AppDir/share/locale/$lang"
+done
+echo 'PICTOGRAM_LOCALEDIR=${SHARUN_DIR}/share/locale' >> AppDir/.env
 ./quick-sharun --make-appimage
 # Starts it under a virtual display and fails the build if it crashes.
 ./quick-sharun --test "$OUT/$OUTNAME"

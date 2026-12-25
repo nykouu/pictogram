@@ -1,3 +1,4 @@
+use pictogram_core::tr;
 mod batch_dialog;
 mod build_dialog;
 mod catalog;
@@ -22,6 +23,17 @@ use window::Window;
 
 const APP_ID: &str = "io.github.nykouu.Pictogram";
 
+/// Where translations are: beside the program when it is installed or
+/// unpacked, else the system's.
+fn locale_folder() -> std::path::PathBuf {
+    if let Some(dir) = std::env::var_os("PICTOGRAM_LOCALEDIR") {
+        return dir.into();
+    }
+    let exe = std::env::current_exe().ok().and_then(|e| e.canonicalize().ok());
+    let near = exe.as_deref().and_then(std::path::Path::parent).map(|bin| [bin.join("../share/locale"), bin.join("../locale")]);
+    near.into_iter().flatten().find(|d| d.join("es/LC_MESSAGES/pictogram.mo").is_file()).unwrap_or_else(|| "/usr/share/locale".into())
+}
+
 fn main() -> glib::ExitCode {
     // Answered before GTK starts, so it works without a display (packages are
     // checked this way).
@@ -29,6 +41,12 @@ fn main() -> glib::ExitCode {
         println!("pictogram-gtk {}", env!("CARGO_PKG_VERSION"));
         return glib::ExitCode::SUCCESS;
     }
+    // SAFETY: nothing else runs yet, so no other thread reads the locale while
+    // it changes.
+    unsafe { gettextrs::setlocale(gettextrs::LocaleCategory::LcAll, "") };
+    let _ = gettextrs::bindtextdomain(pictogram_core::DOMAIN, locale_folder());
+    let _ = gettextrs::bind_textdomain_codeset(pictogram_core::DOMAIN, "UTF-8");
+    let _ = gettextrs::textdomain(pictogram_core::DOMAIN);
     let app = adw::Application::builder().application_id(APP_ID).flags(gio::ApplicationFlags::HANDLES_OPEN).build();
     app.connect_startup(|app| {
         let css = gtk::CssProvider::new();
@@ -86,8 +104,13 @@ fn about(app: &adw::Application) {
         .application_name("Pictogram")
         .application_icon(APP_ID)
         .version(env!("CARGO_PKG_VERSION"))
-        .comments("Edit Linux icon packs")
+        .comments(tr("Edit Linux icon packs"))
         .license_type(gtk::License::Gpl30)
         .build();
+    // Translators: put your names here, one per line, to be thanked in About.
+    let credits = tr("translator-credits");
+    if credits != "translator-credits" {
+        dialog.set_translator_credits(credits);
+    }
     dialog.present(app.active_window().as_ref());
 }

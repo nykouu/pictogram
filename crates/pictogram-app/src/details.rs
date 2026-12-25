@@ -1,5 +1,6 @@
 //! The pane beside the grid: the selected icon, large, with its names.
 
+use pictogram_core::{tr, trf, trn};
 use std::cell::{Cell, RefCell};
 
 use adw::{prelude::*, subclass::prelude::*};
@@ -62,7 +63,7 @@ mod imp {
                 light_image: IconImage::new(96),
                 dark_image: IconImage::new(96),
                 current: gtk::Image::builder().pixel_size(80).css_classes(["not-in-pack"]).build(),
-                no_dark: gtk::Label::builder().label("No dark version").css_classes(["caption"]).build(),
+                no_dark: gtk::Label::builder().label(tr("No dark version")).css_classes(["caption"]).build(),
                 title: wrapped().wrap_mode(pango::WrapMode::WordChar).css_classes(["title-3"]).build(),
                 file: wrapped().wrap_mode(pango::WrapMode::Char).selectable(true).css_classes(["caption", "monospace", "dim-label"]).build(),
                 replace_light: gtk::Button::new(),
@@ -72,12 +73,12 @@ mod imp {
                 dark_buttons: gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build(),
                 editor: gtk::MenuButton::builder().halign(gtk::Align::Center).css_classes(["flat", "caption-button"]).build(),
                 hint: wrapped().css_classes(["caption", "dim-label"]).build(),
-                build: adw::ActionRow::builder().title("Build From a Logo").activatable(true).action_name("win.build").build(),
-                roles: adw::ActionRow::builder().title("Color Roles").activatable(true).action_name("win.color-roles").build(),
-                accent: adw::ActionRow::builder().title("Accent Color").activatable(true).action_name("win.accent").build(),
+                build: adw::ActionRow::builder().title(tr("Build From a Logo")).activatable(true).action_name("win.build").build(),
+                roles: adw::ActionRow::builder().title(tr("Color Roles")).activatable(true).action_name("win.color-roles").build(),
+                accent: adw::ActionRow::builder().title(tr("Accent Color")).activatable(true).action_name("win.accent").build(),
                 accent_list: gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build(),
-                names: adw::PreferencesGroup::builder().title("Names").build(),
-                scheme: adw::PreferencesGroup::builder().title("Color Scheme").build(),
+                names: adw::PreferencesGroup::builder().title(tr("Names")).build(),
+                scheme: adw::PreferencesGroup::builder().title(tr("Color Scheme")).build(),
                 scheme_list: gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build(),
                 name_list: gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build(),
                 count: gtk::Label::builder().css_classes(["dim-label", "numeric"]).build(),
@@ -189,7 +190,7 @@ impl Details {
         suffix.append(
             &gtk::Button::builder()
                 .icon_name("list-add-symbolic")
-                .tooltip_text("Add Name")
+                .tooltip_text(tr("Add Name"))
                 .valign(gtk::Align::Center)
                 .css_classes(["flat"])
                 .action_name("win.add-name")
@@ -214,7 +215,7 @@ impl Details {
         page.append(&imp.scheme);
         page.append(&imp.names);
         let scroller = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&page).build();
-        let nothing = gtk::Label::builder().label("No Icon Selected").css_classes(["dim-label"]).build();
+        let nothing = gtk::Label::builder().label(tr("No Icon Selected")).css_classes(["dim-label"]).build();
         imp.pages.add_named(&nothing, Some("nothing"));
         imp.pages.add_named(&scroller, Some("icon"));
         self.set_child(Some(&imp.pages));
@@ -272,68 +273,73 @@ impl Details {
         imp.current.set_icon_name((!entry.in_pack()).then(|| entry.id.name()));
         imp.no_dark.set_visible(entry.in_pack() && entry.dark == DarkSide::Missing);
         imp.title.set_label(&entry.title);
-        imp.file.set_label(&if entry.in_pack() { entry.id.path() } else { "Not in this pack".to_owned() });
+        imp.file.set_label(&if entry.in_pack() { entry.id.path() } else { tr("Not in this pack").to_owned() });
 
         let app = entry.category == crate::catalog::Category::Apps && entry.id.file.ends_with(".svg");
         let two = entry.in_pack() && entry.dark != DarkSide::Shared;
         let drawn = |dark| picture(&entry, dark).is_some_and(|(source, _)| is_svg(&source));
-        imp.replace_light.set_label(if entry.in_pack() { "Replace…" } else { "Add Icon…" });
+        imp.replace_light.set_label(if entry.in_pack() { tr("Replace…") } else { tr("Add Icon…") });
         imp.replace_light.set_tooltip_text(Some(match (entry.in_pack(), two) {
-            (false, _) => "Choose an SVG for this icon",
-            (true, true) => "Choose another SVG for the light version",
-            (true, false) => "Choose another SVG",
+            (false, _) => tr("Choose an SVG for this icon"),
+            (true, true) => tr("Choose another SVG for the light version"),
+            (true, false) => tr("Choose another SVG"),
         }));
-        imp.edit_light.set_label("Edit");
+        imp.edit_light.set_label(tr("Edit"));
         imp.edit_light.set_visible(entry.in_pack());
         imp.edit_light.set_sensitive(drawn(false));
         imp.dark_buttons.set_visible(two);
         let missing = entry.dark == DarkSide::Missing;
-        imp.replace_dark.set_label(if missing { "Add…" } else { "Replace…" });
-        imp.replace_dark.set_tooltip_text(Some(if missing { "Choose an SVG for the dark version" } else { "Choose another SVG for the dark version" }));
-        imp.edit_dark.set_label(if missing { "Start From Light" } else { "Edit" });
-        imp.edit_dark.set_tooltip_text(missing.then_some("Edit a copy of the light version as the dark one"));
+        imp.replace_dark.set_label(if missing { tr("Add…") } else { tr("Replace…") });
+        imp.replace_dark.set_tooltip_text(Some(if missing { tr("Choose an SVG for the dark version") } else { tr("Choose another SVG for the dark version") }));
+        imp.edit_dark.set_label(if missing { tr("Start From Light") } else { tr("Edit") });
+        imp.edit_dark.set_tooltip_text(missing.then(|| tr("Edit a copy of the light version as the dark one")));
         imp.edit_dark.set_sensitive(drawn(!missing));
         imp.editor.set_visible(entry.in_pack());
         imp.hint.set_label(&match entry.other_sizes.len() {
-            _ if !entry.in_pack() && app => "This app uses its own icon now. Add an SVG, or drop one above".to_owned(),
-            _ if !entry.in_pack() => "This comes from another theme now. Add an SVG, or drop one above".to_owned(),
-            0 => "Or drop an SVG above".to_owned(),
-            n => format!("This pack has {n} more sizes of this icon. Replacing changes only this one"),
+            _ if !entry.in_pack() && app => tr("This app uses its own icon now. Add an SVG, or drop one above").to_owned(),
+            _ if !entry.in_pack() => tr("This comes from another theme now. Add an SVG, or drop one above").to_owned(),
+            0 => tr("Or drop an SVG above").to_owned(),
+            n => trn(
+                "This pack has {0} more size of this icon. Replacing changes only this one",
+                "This pack has {0} more sizes of this icon. Replacing changes only this one",
+                n as u64,
+                &[&n],
+            ),
         });
 
         let can_mark = entry.in_pack() && entry.category != crate::catalog::Category::Symbolic && entry.id.file.to_ascii_lowercase().ends_with(".svg");
         imp.roles.set_visible(can_mark);
         imp.roles.set_subtitle(match &entry.scheme {
-            Some(p) if p.is_empty() => "Takes the desktop’s colors",
-            Some(p) if p.iter().any(|(_, p)| *p != pictogram_core::SchemeProblem::NotMarked) => "Marked, with things to fix",
-            _ => "Choose shapes that take the desktop’s colors",
+            Some(p) if p.is_empty() => tr("Takes the desktop’s colors"),
+            Some(p) if p.iter().any(|(_, p)| *p != pictogram_core::SchemeProblem::NotMarked) => tr("Marked, with things to fix"),
+            _ => tr("Choose shapes that take the desktop’s colors"),
         });
         imp.accent_list.set_visible(entry.can_follow_accent || app || can_mark);
         imp.accent.set_visible(entry.can_follow_accent);
         imp.build.set_visible(app);
         imp.build.set_subtitle(match (entry.built, entry.in_pack()) {
-            (true, _) => "Change its background, logo or size",
-            (false, true) => "Start over with a background and a logo",
-            (false, false) => "Put a logo on a background",
+            (true, _) => tr("Change its background, logo or size"),
+            (false, true) => tr("Start over with a background and a logo"),
+            (false, false) => tr("Put a logo on a background"),
         });
-        imp.accent.set_subtitle(if entry.follows_accent { "Changes with the accent" } else { "Same in every accent" });
+        imp.accent.set_subtitle(if entry.follows_accent { tr("Changes with the accent") } else { tr("Same in every accent") });
         imp.scheme.set_visible(entry.in_pack() && entry.scheme.is_some());
         imp.scheme_list.remove_all();
         let problems = entry.scheme.clone().unwrap_or_default();
         if problems.is_empty() {
-            let row = adw::ActionRow::builder().title("Takes the desktop’s colors").build();
+            let row = adw::ActionRow::builder().title(tr("Takes the desktop’s colors")).build();
             row.add_prefix(&gtk::Image::from_icon_name("object-select-symbolic"));
             imp.scheme_list.append(&row);
         }
         for (dark, problem) in problems {
             let (title, subtitle) = match &problem {
-                pictogram_core::SchemeProblem::NotMarked => ("Not Marked", problem.text()),
-                pictogram_core::SchemeProblem::NoSheet => ("No Color Sheet", problem.text()),
-                pictogram_core::SchemeProblem::ExtraRules => ("Other Rules in the Color Sheet", problem.text()),
-                pictogram_core::SchemeProblem::MissingColor(_) => ("Missing Color", problem.text()),
-                pictogram_core::SchemeProblem::FixedColors(_) => ("Fixed Colors", problem.text()),
+                pictogram_core::SchemeProblem::NotMarked => (tr("Not Marked"), problem.text()),
+                pictogram_core::SchemeProblem::NoSheet => (tr("No Color Sheet"), problem.text()),
+                pictogram_core::SchemeProblem::ExtraRules => (tr("Other Rules in the Color Sheet"), problem.text()),
+                pictogram_core::SchemeProblem::MissingColor(_) => (tr("Missing Color"), problem.text()),
+                pictogram_core::SchemeProblem::FixedColors(_) => (tr("Fixed Colors"), problem.text()),
             };
-            let title = if dark { format!("Dark Version: {title}") } else { title.to_owned() };
+            let title = if dark { trf("Dark Version: {0}", &[&title]) } else { title.to_owned() };
             let row = adw::ActionRow::builder().title(title).subtitle(glib::markup_escape_text(&subtitle)).subtitle_lines(0).build();
             row.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
             imp.scheme_list.append(&row);
@@ -349,15 +355,15 @@ impl Details {
         for id in names.iter().take(if all { names.len() } else { FEW_NAMES }) {
             let row = adw::ActionRow::builder().title(glib::markup_escape_text(id.name())).title_selectable(true).title_lines(0).build();
             if id.dir != entry.id.dir {
-                row.set_subtitle(&format!("In {}", glib::markup_escape_text(&id.dir)));
+                row.set_subtitle(&trf("In {0}", &[&glib::markup_escape_text(&id.dir)]));
             } else if let Some(app) = apps.get(id.name()).filter(|_| entry.installed) {
-                row.set_subtitle(&format!("Used by {}", glib::markup_escape_text(app)));
+                row.set_subtitle(&trf("Used by {0}", &[&glib::markup_escape_text(app)]));
             }
             row.add_suffix(&self.name_menu(id, *id == &entry.id));
             imp.name_list.append(&row);
         }
         if !all {
-            let row = adw::ActionRow::builder().title(format!("{} More", names.len() - FEW_NAMES)).activatable(true).build();
+            let row = adw::ActionRow::builder().title(trf("{0} More", &[&(names.len() - FEW_NAMES)])).activatable(true).build();
             row.add_suffix(&gtk::Image::from_icon_name("go-down-symbolic"));
             imp.name_list.append(&row);
         }
@@ -371,17 +377,17 @@ impl Details {
             item.set_action_and_target_value(Some(action), Some(&target));
             item
         };
-        menu.append_item(&item("_Copy Name", "win.copy-name"));
+        menu.append_item(&item(tr("_Copy Name"), "win.copy-name"));
         // The file's own name is the drawing, so it can't be taken away.
         if !is_file {
-            menu.append_item(&item("_Make Separate Icon", "win.split-name"));
-            menu.append_item(&item("_Remove Name", "win.remove-name"));
+            menu.append_item(&item(tr("_Make Separate Icon"), "win.split-name"));
+            menu.append_item(&item(tr("_Remove Name"), "win.remove-name"));
         }
         gtk::MenuButton::builder()
             .icon_name("view-more-symbolic")
             .menu_model(&menu)
             .valign(gtk::Align::Center)
-            .tooltip_text("Name Options")
+            .tooltip_text(tr("Name Options"))
             .css_classes(["flat"])
             .build()
     }
@@ -391,9 +397,9 @@ impl Details {
         let button = &self.imp().editor;
         if crate::sandbox::is_flatpak() {
             let asks = editing::choice() == editing::ASK;
-            button.set_label(if asks { "Asks Which App to Use" } else { "Edits in Your Default App" });
+            button.set_label(if asks { tr("Asks Which App to Use") } else { tr("Edits in Your Default App") });
             let menu = gio::Menu::new();
-            for (label, value) in [("Default App", ""), ("Ask Every Time", editing::ASK)] {
+            for (label, value) in [(tr("Default App"), ""), (tr("Ask Every Time"), editing::ASK)] {
                 let item = gio::MenuItem::new(Some(label), None);
                 item.set_action_and_target_value(Some("win.svg-editor"), Some(&value.to_variant()));
                 menu.append_item(&item);
@@ -402,8 +408,8 @@ impl Details {
         }
         let current = editing::editor();
         button.set_label(&match &current {
-            Some(app) => format!("Edits in {}", app.name()),
-            None => "No SVG Editor Installed".to_owned(),
+            Some(app) => trf("Edits in {0}", &[&app.name()]),
+            None => tr("No SVG Editor Installed").to_owned(),
         });
         button.set_sensitive(current.is_some());
         let menu = gio::Menu::new();

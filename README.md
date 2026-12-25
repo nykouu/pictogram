@@ -63,7 +63,7 @@ made.
 Needs Rust 1.92+, GTK 4.14+ and libadwaita 1.5+. On Arch and CachyOS:
 
 ```sh
-sudo pacman -S --needed base-devel rust gtk4 libadwaita libxml2
+sudo pacman -S --needed base-devel rust gtk4 libadwaita libxml2 gettext
 ```
 
 Run it from here:
@@ -73,7 +73,19 @@ cargo run --release --bin pictogram-gtk -- ~/path/to/pack
 ```
 
 To add it to your app launcher, run `scripts/install-local.sh`; `--remove`
-undoes it.
+undoes it. `gettext` builds the translations; `cargo run` alone shows
+English.
+
+## Translations
+
+Pictogram is in English, Spanish, German, French and Brazilian Portuguese.
+The texts are in `po/`. `python3 po/extract.py` reads them from the sources
+into `po/pictogram.pot`; then `msgmerge -U po/LANG.po po/pictogram.pot`
+updates a language, and a new language needs its code in `po/LINGUAS`.
+`po/build.sh` compiles them, and `PICTOGRAM_LOCALEDIR=target/locale cargo run
+--release --bin pictogram-gtk` shows them without installing. The current
+translations were not checked by native speakers yet. The `pictogram`
+command stays in English.
 
 ## Command line
 
@@ -122,6 +134,7 @@ scripts/compare-with-installer.sh ~/Projects/Adwair
 - `crates/pictogram-cli`: the `pictogram` command.
 - `crates/pictogram-app`: the libadwaita app, `pictogram-gtk`.
 - `data`: the desktop entry, AppStream metadata and app icon.
+- `po`: translations.
 - `packaging`: packages for each system, and the scripts that make releases. See `packaging/README.md`.
 
 ## License

@@ -1,3 +1,4 @@
+use pictogram_core::{n_, tr, trf, trn};
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
@@ -38,12 +39,12 @@ impl Section {
     fn title(self) -> &'static str {
         match self {
             Self::Category(c) => c.title(),
-            Self::NoDark => "No Dark Version",
-            Self::ColorScheme => "Color Scheme",
-            Self::NotCovered => "Missing Icons",
-            Self::Cursors => "Cursors",
-            Self::MissingCursors => "Missing Cursors",
-            Self::Unsaved => "Unsaved Changes",
+            Self::NoDark => tr("No Dark Version"),
+            Self::ColorScheme => tr("Color Scheme"),
+            Self::NotCovered => tr("Missing Icons"),
+            Self::Cursors => tr("Cursors"),
+            Self::MissingCursors => tr("Missing Cursors"),
+            Self::Unsaved => tr("Unsaved Changes"),
         }
     }
 
@@ -248,8 +249,8 @@ impl Window {
             entry("new-pack", |w| w.new_pack()),
             entry("reload", |w| w.leave_pack(|w, path| w.open_now(path))),
             entry("close-pack", |w| w.leave_pack(|w, _| w.show_start())),
-            entry("undo", |w| w.step(Pack::undo, "Undid")),
-            entry("redo", |w| w.step(Pack::redo, "Redid")),
+            entry("undo", |w| w.step(Pack::undo, n_("Undid “{0}”"))),
+            entry("redo", |w| w.step(Pack::redo, n_("Redid “{0}”"))),
             entry("search", |w| {
                 w.imp().search.grab_focus();
             }),
@@ -275,22 +276,22 @@ impl Window {
         self.add_action_entries([
             named("copy-name", |w, id| {
                 w.clipboard().set_text(id.name());
-                w.say("Name copied");
+                w.say(tr("Name copied"));
             }),
             named("split-name", |w, id| {
                 let name = id.name().to_owned();
-                w.change(|pack| pack.split_off(&id), &format!("{name} is a separate icon now"), Some(id.clone()));
+                w.change(|pack| pack.split_off(&id), &trf("{0} is a separate icon now", &[&name]), Some(id.clone()));
             }),
             named("remove-name", |w, id| {
                 let name = id.name().to_owned();
-                w.change(|pack| pack.remove_name(&id), &format!("{name} removed"), None);
+                w.change(|pack| pack.remove_name(&id), &trf("{0} removed", &[&name]), None);
             }),
             gio::ActionEntry::builder("copy-cursor-name")
                 .parameter_type(Some(glib::VariantTy::STRING))
                 .activate(|w: &Self, _, name| {
                     if let Some(name) = name.and_then(|v| v.str()) {
                         w.clipboard().set_text(name);
-                        w.say("Name copied");
+                        w.say(tr("Name copied"));
                     }
                 })
                 .build(),
@@ -298,7 +299,7 @@ impl Window {
                 .parameter_type(Some(glib::VariantTy::STRING))
                 .activate(|w: &Self, _, name| {
                     if let Some(name) = name.and_then(|v| v.str()).map(str::to_owned) {
-                        w.change(|pack| pack.remove_cursor_name(&name), &format!("{name} removed"), None);
+                        w.change(|pack| pack.remove_cursor_name(&name), &trf("{0} removed", &[&name]), None);
                     }
                 })
                 .build(),
@@ -306,7 +307,7 @@ impl Window {
                 .state(false.to_variant())
                 .activate(|w: &Self, action, _| {
                     let on = !action.state().and_then(|s| s.get::<bool>()).unwrap_or(false);
-                    let done = if on { "Icons follow the color scheme" } else { "Icons keep their own colors" };
+                    let done = if on { tr("Icons follow the color scheme") } else { tr("Icons keep their own colors") };
                     w.change(|pack| pack.set_follows_color_scheme(on), done, None);
                 })
                 .build(),
@@ -489,7 +490,7 @@ impl Window {
             this.imp().section.set(section);
             let cursors = section.is_some_and(Section::is_cursors);
             this.imp().side_pages.set_visible_child_name(if cursors { "cursor" } else { "icon" });
-            this.imp().search.set_placeholder_text(Some(if cursors { "Search cursor names" } else { "Search apps and icon names" }));
+            this.imp().search.set_placeholder_text(Some(if cursors { tr("Search cursor names") } else { tr("Search apps and icon names") }));
             this.refilter();
             this.update_actions();
         });
@@ -556,7 +557,7 @@ impl Window {
         imp.cursor_details.connect_hotspot(move |x, y| {
             let Some(this) = this.upgrade() else { return };
             let Some((name, title)) = this.selected_cursor().map(|i| (i.entry().name.clone(), i.entry().title.clone())) else { return };
-            this.change(|pack| pack.set_cursor_hotspot(&name, (x, y)), &format!("Hotspot of {title} moved"), None);
+            this.change(|pack| pack.set_cursor_hotspot(&name, (x, y)), &trf("Hotspot of {0} moved", &[&title]), None);
         });
         let this = self.downgrade();
         imp.cursor_details.connect_timing(move |nominal, delay| {
@@ -568,7 +569,7 @@ impl Window {
             if drawing.frames.len() > 1 {
                 drawing.frames.iter_mut().for_each(|(_, d)| *d = delay);
             }
-            this.change(|pack| pack.set_cursor(&name, &drawing), &format!("{title} changed"), None);
+            this.change(|pack| pack.set_cursor(&name, &drawing), &trf("{0} changed", &[&title]), None);
         });
         // Start with the pane open only where it doesn't cover anything.
         imp.details_split.connect_collapsed_notify(|split| split.set_show_sidebar(!split.is_collapsed()));
@@ -579,11 +580,11 @@ impl Window {
     fn choose_folder(&self) {
         let this = self.clone();
         glib::spawn_future_local(async move {
-            let dialog = gtk::FileDialog::builder().title("Open Icon Pack").modal(true).build();
+            let dialog = gtk::FileDialog::builder().title(tr("Open Icon Pack")).modal(true).build();
             if let Ok(folder) = dialog.select_folder_future(Some(&this)).await {
                 match folder.path() {
                     Some(path) => this.open(path),
-                    None => this.say("Only folders on this computer can be opened"),
+                    None => this.say(tr("Only folders on this computer can be opened")),
                 }
             }
         });
@@ -607,13 +608,13 @@ impl Window {
         let this = self.clone();
         glib::spawn_future_local(async move {
             let filter = gtk::FileFilter::new();
-            filter.set_name(Some("Archives"));
+            filter.set_name(Some(tr("Archives")));
             for ending in ["tar.gz", "tgz", "tar.xz", "txz", "tar", "zip"] {
                 filter.add_suffix(ending);
             }
             let filters = gio::ListStore::new::<gtk::FileFilter>();
             filters.append(&filter);
-            let dialog = gtk::FileDialog::builder().title("Open Archive").modal(true).filters(&filters).build();
+            let dialog = gtk::FileDialog::builder().title(tr("Open Archive")).modal(true).filters(&filters).build();
             if let Some(path) = dialog.open_future(Some(&this)).await.ok().and_then(|f| f.path()) {
                 this.open(path);
             }
@@ -622,7 +623,7 @@ impl Window {
 
     /// Unpacks an archive into a folder that the user picks, and opens it.
     async fn unpack(&self, archive: PathBuf) {
-        let dialog = gtk::FileDialog::builder().title("Choose Where to Unpack").accept_label("Unpack Here").modal(true).build();
+        let dialog = gtk::FileDialog::builder().title(tr("Choose Where to Unpack")).accept_label(tr("Unpack Here")).modal(true).build();
         let Some(dest) = dialog.select_folder_future(Some(self)).await.ok().and_then(|f| f.path()) else { return };
         let imp = self.imp();
         let before = imp.pages.visible_child_name();
@@ -634,24 +635,23 @@ impl Window {
             Ok(Ok(done)) => done,
             Ok(Err(error)) => {
                 back();
-                return self.explain(&format!("Couldn’t Open “{name}”"), &sentence(&error)).await;
+                return self.explain(&trf("Couldn’t Open “{0}”", &[&name]), &sentence(&error)).await;
             }
             Err(_) => {
                 back();
-                return self.explain(&format!("Couldn’t Open “{name}”"), "Something went wrong while unpacking it").await;
+                return self.explain(&trf("Couldn’t Open “{0}”", &[&name]), tr("Something went wrong while unpacking it")).await;
             }
         };
         let pack = if done.packs.len() == 1 { Some(done.packs[0].1.clone()) } else { self.pick_pack(&done.packs).await };
         let Some(pack) = pack else {
             back();
-            return self.say(&format!("Unpacked to {}", sandbox::short_path(&done.folder)));
+            return self.say(&trf("Unpacked to {0}", &[&sandbox::short_path(&done.folder)]));
         };
         self.open_now(pack);
-        let mut text = format!("Unpacked to {}", sandbox::short_path(&done.folder));
-        match done.skipped {
-            0 => {}
-            1 => text.push_str(". One unsafe entry was left out"),
-            n => text.push_str(&format!(". {n} unsafe entries were left out")),
+        let mut text = trf("Unpacked to {0}", &[&sandbox::short_path(&done.folder)]);
+        if done.skipped > 0 {
+            text.push_str(". ");
+            text.push_str(&trn("{0} unsafe entry was left out", "{0} unsafe entries were left out", done.skipped as u64, &[&done.skipped]));
         }
         self.say(&text);
     }
@@ -676,10 +676,10 @@ impl Window {
             .max_content_height(320)
             .child(&list)
             .build();
-        let body = format!("The archive holds {} packs. The others stay beside it and can be opened later", packs.len());
-        let dialog = adw::AlertDialog::new(Some("Choose a Pack"), Some(&body));
+        let body = trf("The archive holds {0} packs. The others stay beside it and can be opened later", &[&packs.len()]);
+        let dialog = adw::AlertDialog::new(Some(tr("Choose a Pack")), Some(&body));
         dialog.set_extra_child(Some(&scroll));
-        dialog.add_responses(&[("cancel", "Cancel"), ("open", "Open")]);
+        dialog.add_responses(&[("cancel", tr("Cancel")), ("open", tr("Open"))]);
         dialog.set_response_appearance("open", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("open"));
         dialog.set_close_response("cancel");
@@ -695,12 +695,12 @@ impl Window {
             if !this.settle_changes().await {
                 return;
             }
-            let entry = adw::EntryRow::builder().title("Pack Name").activates_default(true).build();
+            let entry = adw::EntryRow::builder().title(tr("Pack Name")).activates_default(true).build();
             let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
             list.append(&entry);
-            let dialog = adw::AlertDialog::new(Some("New Pack"), Some("A folder with this name is made where you choose"));
+            let dialog = adw::AlertDialog::new(Some(tr("New Pack")), Some(tr("A folder with this name is made where you choose")));
             dialog.set_extra_child(Some(&list));
-            dialog.add_responses(&[("cancel", "Cancel"), ("choose", "Choose Folder…")]);
+            dialog.add_responses(&[("cancel", tr("Cancel")), ("choose", tr("Choose Folder…"))]);
             dialog.set_response_appearance("choose", adw::ResponseAppearance::Suggested);
             dialog.set_response_enabled("choose", false);
             dialog.set_default_response(Some("choose"));
@@ -716,11 +716,11 @@ impl Window {
                 return;
             }
             let name = entry.text().trim().to_owned();
-            let picker = gtk::FileDialog::builder().title(format!("Choose Where to Put “{name}”")).accept_label("Create Here").modal(true).build();
+            let picker = gtk::FileDialog::builder().title(trf("Choose Where to Put “{0}”", &[&name])).accept_label(tr("Create Here")).modal(true).build();
             let Some(dest) = picker.select_folder_future(Some(&this)).await.ok().and_then(|f| f.path()) else { return };
             match Pack::create(dest, &name) {
                 Ok(pack) => this.open_now(pack.root().to_owned()),
-                Err(error) => this.explain("Couldn’t Make Pack", &sentence(&error)).await,
+                Err(error) => this.explain(tr("Couldn’t Make Pack"), &sentence(&error)).await,
             }
         });
     }
@@ -746,11 +746,11 @@ impl Window {
                 Ok(Ok((pack, apps, entries))) => this.show_pack(pack, apps, entries, same),
                 Ok(Err(error)) => {
                     imp.pages.set_visible_child_name(before.as_deref().unwrap_or("start"));
-                    this.explain(&format!("Couldn’t Open “{}”", file_name(&path)), &sentence(&error)).await;
+                    this.explain(&trf("Couldn’t Open “{0}”", &[&file_name(&path)]), &sentence(&error)).await;
                 }
                 Err(_) => {
                     imp.pages.set_visible_child_name("start");
-                    this.explain("Couldn’t Open Pack", "Something went wrong while reading it").await;
+                    this.explain(tr("Couldn’t Open Pack"), tr("Something went wrong while reading it")).await;
                 }
             }
         });
@@ -955,7 +955,7 @@ impl Window {
         let to_do = sections.iter().filter(|s| matches!(s, Section::Category(_) | Section::Cursors)).count();
         for (i, section) in sections.into_iter().enumerate() {
             if i == to_do {
-                let label = gtk::Label::builder().label("To Do").halign(gtk::Align::Start).margin_top(12).css_classes(["heading", "dim-label"]).build();
+                let label = gtk::Label::builder().label(tr("To Do")).halign(gtk::Align::Start).margin_top(12).css_classes(["heading", "dim-label"]).build();
                 let row = gtk::ListBoxRow::builder().child(&label).selectable(false).activatable(false).can_focus(false).build();
                 imp.sections.append(&row);
             }
@@ -977,7 +977,7 @@ impl Window {
         for s in self.imp().section_rows.borrow().iter() {
             let cursors = self.cursor_items().filter(|i| s.section.holds_cursor(&i.entry(), has_cursors)).count();
             let n = self.items().filter(|i| s.section.holds(&i.entry())).count() + cursors;
-            s.count.set_label(&with_commas(n));
+            s.count.set_label(&pictogram_core::group_digits(n));
             s.count.set_visible(n > 0);
         }
     }
@@ -997,26 +997,30 @@ impl Window {
         let Some(section) = imp.section.get() else { return };
         let cursors = section.is_cursors();
         let shown = if cursors { &imp.cursor_selection } else { &imp.selection }.borrow().as_ref().map_or(0, |s| s.n_items()) as usize;
-        let (one, many) = if cursors { ("cursor", "cursors") } else { ("icon", "icons") };
         imp.heading.set_title(section.title());
-        imp.heading.set_subtitle(&format!("{} {}", with_commas(shown), if shown == 1 { one } else { many }));
+        let count = pictogram_core::group_digits(shown);
+        imp.heading.set_subtitle(&if cursors {
+            trn("{0} cursor", "{0} cursors", shown as u64, &[&count])
+        } else {
+            trn("{0} icon", "{0} icons", shown as u64, &[&count])
+        });
         imp.content_page.set_title(section.title());
         if shown > 0 {
             imp.grid_pages.set_visible_child_name(if cursors { "cursors" } else { "grid" });
             return;
         }
         let (icon, title, text) = match section {
-            _ if !imp.query.borrow().is_empty() => ("edit-find-symbolic", "No Results Found", "Try a different search or section"),
+            _ if !imp.query.borrow().is_empty() => ("edit-find-symbolic", tr("No Results Found"), tr("Try a different search or section")),
             Section::Unsaved if self.cursor_items().any(|i| i.entry().unsaved) => {
-                ("object-select-symbolic", "No Unsaved Icons", "Changed cursors are marked with a dot under Cursors until they are saved")
+                ("object-select-symbolic", tr("No Unsaved Icons"), tr("Changed cursors are marked with a dot under Cursors until they are saved"))
             }
-            Section::Unsaved => ("object-select-symbolic", "No Unsaved Changes", "Edited icons appear here until they are saved"),
-            Section::NoDark => ("object-select-symbolic", "All Done", "Every app icon has a dark version"),
-            Section::ColorScheme => ("object-select-symbolic", "All Done", "Every icon takes the desktop’s colors"),
-            Section::NotCovered => ("object-select-symbolic", "All Done", "Every installed app and common folder has an icon in this pack"),
-            Section::MissingCursors => ("object-select-symbolic", "All Done", "The pack has every usual cursor"),
-            Section::Cursors => ("input-mouse-symbolic", "No Cursors", ""),
-            Section::Category(_) => ("image-x-generic-symbolic", "No Icons", ""),
+            Section::Unsaved => ("object-select-symbolic", tr("No Unsaved Changes"), tr("Edited icons appear here until they are saved")),
+            Section::NoDark => ("object-select-symbolic", tr("All Done"), tr("Every app icon has a dark version")),
+            Section::ColorScheme => ("object-select-symbolic", tr("All Done"), tr("Every icon takes the desktop’s colors")),
+            Section::NotCovered => ("object-select-symbolic", tr("All Done"), tr("Every installed app and common folder has an icon in this pack")),
+            Section::MissingCursors => ("object-select-symbolic", tr("All Done"), tr("The pack has every usual cursor")),
+            Section::Cursors => ("input-mouse-symbolic", tr("No Cursors"), ""),
+            Section::Category(_) => ("image-x-generic-symbolic", tr("No Icons"), ""),
         };
         imp.empty.set_icon_name(Some(icon));
         imp.empty.set_title(title);
@@ -1080,11 +1084,11 @@ impl Window {
         let this = self.clone();
         glib::spawn_future_local(async move {
             let filter = gtk::FileFilter::new();
-            filter.set_name(Some("SVG Images"));
+            filter.set_name(Some(tr("SVG Images")));
             filter.add_mime_type("image/svg+xml");
             let filters = gio::ListStore::new::<gtk::FileFilter>();
             filters.append(&filter);
-            let dialog = gtk::FileDialog::builder().title("Choose Cursor Pictures").modal(true).filters(&filters).build();
+            let dialog = gtk::FileDialog::builder().title(tr("Choose Cursor Pictures")).modal(true).filters(&filters).build();
             if let Ok(files) = dialog.open_multiple_future(Some(&this)).await {
                 let files: Vec<gio::File> = (0..files.n_items()).filter_map(|i| files.item(i).and_downcast()).collect();
                 this.use_cursor_files(files);
@@ -1118,7 +1122,7 @@ impl Window {
             }
             pictures.sort_by_key(|f| f.basename());
             if pictures.is_empty() {
-                return this.explain("No Pictures Found", "Choose SVG files, or a folder that holds them").await;
+                return this.explain(tr("No Pictures Found"), tr("Choose SVG files, or a folder that holds them")).await;
             }
             let mut svgs = Vec::new();
             for file in &pictures {
@@ -1126,7 +1130,7 @@ impl Window {
                     Ok((bytes, _)) => svgs.push(bytes.to_vec()),
                     Err(error) => {
                         let name = file.basename().map(|n| n.display().to_string()).unwrap_or_default();
-                        return this.explain(&format!("Couldn’t Read “{name}”"), error.message()).await;
+                        return this.explain(&trf("Couldn’t Read “{0}”", &[&name]), error.message()).await;
                     }
                 }
             }
@@ -1149,11 +1153,14 @@ impl Window {
                     if !in_pack {
                         this.reveal_cursor(&name);
                     }
-                    let verb = if in_pack { "replaced" } else { "added" };
-                    let frames = if frames > 1 { format!(" with {frames} frames") } else { String::new() };
-                    this.say_with_undo(&format!("{title} {verb}{frames}"));
+                    this.say_with_undo(&match (in_pack, frames) {
+                        (true, 1) => trf("{0} replaced", &[&title]),
+                        (false, 1) => trf("{0} added", &[&title]),
+                        (true, n) => trn("{0} replaced with {1} frame", "{0} replaced with {1} frames", n as u64, &[&title, &n]),
+                        (false, n) => trn("{0} added with {1} frame", "{0} added with {1} frames", n as u64, &[&title, &n]),
+                    });
                 }
-                Err(error) => this.explain("Couldn’t Use the Pictures", &sentence(&error)).await,
+                Err(error) => this.explain(tr("Couldn’t Use the Pictures"), &sentence(&error)).await,
             }
         });
     }
@@ -1186,7 +1193,7 @@ impl Window {
         let this = self.clone();
         glib::spawn_future_local(async move {
             let Some(editor) = editing::opener() else {
-                return this.explain("No SVG Editor Found", "Install an app that edits SVG files, such as Inkscape").await;
+                return this.explain(tr("No SVG Editor Found"), tr("Install an app that edits SVG files, such as Inkscape")).await;
             };
             // The working copies of cursors go in a folder of their own.
             let id = IconId::new("cursors", format!("{name}.svg"));
@@ -1202,8 +1209,8 @@ impl Window {
                 Err(error) => Err(error),
             };
             match opened {
-                Ok(()) => this.say(&format!("Changes to {title} appear here when they are saved in {}", editor.name())),
-                Err(error) => this.explain(&format!("Couldn’t Open {}", editor.name()), error.message()).await,
+                Ok(()) => this.say(&trf("Changes to {0} appear here when they are saved in {1}", &[&title, &editor.name()])),
+                Err(error) => this.explain(&trf("Couldn’t Open {0}", &[&editor.name()]), error.message()).await,
             }
         });
     }
@@ -1225,22 +1232,22 @@ impl Window {
         match result {
             Ok(()) => {
                 self.rebuild();
-                self.say_with_undo(&format!("{title} updated"));
+                self.say_with_undo(&trf("{0} updated", &[&title]));
             }
-            Err(error) => self.say(&format!("{title} wasn’t updated: {error}")),
+            Err(error) => self.say(&trf("{0} wasn’t updated: {1}", &[&title, &error])),
         }
     }
 
     fn ask_for_cursor_name(&self) {
         let Some(item) = self.selected_cursor().filter(|i| i.entry().in_pack) else { return };
         let (name, title) = (item.entry().name.clone(), item.entry().title.clone());
-        let dialog = adw::AlertDialog::new(Some("Add Name"), Some(&format!("Apps that ask for this cursor name will show {title}")));
-        dialog.add_responses(&[("cancel", "Cancel"), ("add", "Add")]);
+        let dialog = adw::AlertDialog::new(Some(tr("Add Name")), Some(&trf("Apps that ask for this cursor name will show {0}", &[&title])));
+        dialog.add_responses(&[("cancel", tr("Cancel")), ("add", tr("Add"))]);
         dialog.set_response_appearance("add", adw::ResponseAppearance::Suggested);
         dialog.set_response_enabled("add", false);
         dialog.set_default_response(Some("add"));
         dialog.set_close_response("cancel");
-        let entry = adw::EntryRow::builder().title("Cursor name").activates_default(true).build();
+        let entry = adw::EntryRow::builder().title(tr("Cursor name")).activates_default(true).build();
         let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
         list.append(&entry);
         dialog.set_extra_child(Some(&list));
@@ -1254,7 +1261,7 @@ impl Window {
         glib::spawn_future_local(async move {
             if dialog.choose_future(Some(&this)).await == "add" {
                 let new = entry.text().trim().to_owned();
-                this.change(|pack| pack.add_cursor_name(&name, &new), &format!("{new} shows {title} now"), None);
+                this.change(|pack| pack.add_cursor_name(&name, &new), &trf("{0} shows {1} now", &[&new, &title]), None);
             }
         });
     }
@@ -1272,11 +1279,11 @@ impl Window {
         let this = self.clone();
         glib::spawn_future_local(async move {
             let filter = gtk::FileFilter::new();
-            filter.set_name(Some("SVG Images"));
+            filter.set_name(Some(tr("SVG Images")));
             filter.add_mime_type("image/svg+xml");
             let filters = gio::ListStore::new::<gtk::FileFilter>();
             filters.append(&filter);
-            let title = if side == Side::Dark { "Choose Dark Icon" } else { "Choose Icon" };
+            let title = if side == Side::Dark { tr("Choose Dark Icon") } else { tr("Choose Icon") };
             let dialog = gtk::FileDialog::builder().title(title).modal(true).filters(&filters).build();
             if let Ok(file) = dialog.open_future(Some(&this)).await {
                 this.use_picture(side, file);
@@ -1291,7 +1298,7 @@ impl Window {
             let name = file.basename().map(|n| n.display().to_string()).unwrap_or_default();
             let bytes = match file.load_contents_future().await {
                 Ok((bytes, _)) => bytes,
-                Err(error) => return this.explain(&format!("Couldn’t Read “{name}”"), error.message()).await,
+                Err(error) => return this.explain(&trf("Couldn’t Read “{0}”", &[&name]), error.message()).await,
             };
             let (id, title, in_pack) = {
                 let entry = item.entry();
@@ -1303,14 +1310,14 @@ impl Window {
                 if in_pack {
                     pack.replace(&id, side, &bytes).map(|report| {
                         let mut text = match report.names.len() {
-                            1 => format!("{title} replaced"),
-                            n => format!("{title} replaced for {n} names"),
+                            1 => trf("{0} replaced", &[&title]),
+                            n => trn("{0} replaced for {1} name", "{0} replaced for {1} names", n as u64, &[&title, &n]),
                         };
                         text.push_str(accent_note(&report));
                         text
                     })
                 } else {
-                    pack.add_icon(&id, &bytes, None).map(|()| format!("{title} added"))
+                    pack.add_icon(&id, &bytes, None).map(|()| trf("{0} added", &[&title]))
                 }
             };
             match result {
@@ -1318,7 +1325,7 @@ impl Window {
                     this.rebuild();
                     this.say_with_undo(&text);
                 }
-                Err(error) => this.explain(&format!("Couldn’t Use “{name}”"), &sentence(&error)).await,
+                Err(error) => this.explain(&trf("Couldn’t Use “{0}”", &[&name]), &sentence(&error)).await,
             }
         });
     }
@@ -1333,7 +1340,7 @@ impl Window {
                 (entry.id.clone(), entry.title.clone(), entry.dark == DarkSide::Missing)
             };
             let Some(editor) = editing::opener() else {
-                return this.explain("No SVG Editor Found", "Install an app that edits SVG files, such as Inkscape").await;
+                return this.explain(tr("No SVG Editor Found"), tr("Install an app that edits SVG files, such as Inkscape")).await;
             };
             let picture = {
                 let pack = this.imp().pack.borrow();
@@ -1348,7 +1355,7 @@ impl Window {
             };
             let picture = match picture {
                 Some(Ok(picture)) => picture,
-                Some(Err(error)) => return this.explain(&format!("Couldn’t Read “{title}”"), &error.to_string()).await,
+                Some(Err(error)) => return this.explain(&trf("Couldn’t Read “{0}”", &[&title]), &error.to_string()).await,
                 None => return,
             };
             let window = this.downgrade();
@@ -1363,8 +1370,8 @@ impl Window {
                 Err(error) => Err(error),
             };
             match opened {
-                Ok(()) => this.say(&format!("Changes to {title} appear here when they are saved in {}", editor.name())),
-                Err(error) => this.explain(&format!("Couldn’t Open {}", editor.name()), error.message()).await,
+                Ok(()) => this.say(&trf("Changes to {0} appear here when they are saved in {1}", &[&title, &editor.name()])),
+                Err(error) => this.explain(&trf("Couldn’t Open {0}", &[&editor.name()]), error.message()).await,
             }
         });
     }
@@ -1377,13 +1384,12 @@ impl Window {
         match result {
             Ok(report) => {
                 self.rebuild();
-                let which = if side == Side::Dark { "dark version " } else { "" };
-                let mut text = format!("{title} {which}updated");
+                let mut text = if side == Side::Dark { trf("{0} dark version updated", &[&title]) } else { trf("{0} updated", &[&title]) };
                 text.push_str(accent_note(&report));
                 self.say_with_undo(&text);
             }
             // The editor is in front, so a dialog here would only be in the way.
-            Err(error) => self.say(&format!("{title} wasn’t updated: {error}")),
+            Err(error) => self.say(&trf("{0} wasn’t updated: {1}", &[&title, &error])),
         }
     }
 
@@ -1403,7 +1409,7 @@ impl Window {
             }
             Err(error) => {
                 let (this, text) = (self.clone(), sentence(&error));
-                glib::spawn_future_local(async move { this.explain("Couldn’t Make Change", &text).await });
+                glib::spawn_future_local(async move { this.explain(tr("Couldn’t Make Change"), &text).await });
             }
         }
     }
@@ -1444,12 +1450,12 @@ impl Window {
         let this = self.clone();
         match subject {
             Ok(Some(subject)) => recolor_dialog::show(self, subject, move |rule| {
-                this.change(|pack| pack.set_accent_rule(&id, rule), &format!("Accent of {title} changed"), None);
+                this.change(|pack| pack.set_accent_rule(&id, rule), &trf("Accent of {0} changed", &[&title]), None);
             }),
-            Ok(None) => self.say("Only SVG icons can follow the accent"),
+            Ok(None) => self.say(tr("Only SVG icons can follow the accent")),
             Err(error) => {
                 let text = sentence(&error);
-                glib::spawn_future_local(async move { this.explain("Couldn’t Read Icon", &text).await });
+                glib::spawn_future_local(async move { this.explain(tr("Couldn’t Read Icon"), &text).await });
             }
         }
     }
@@ -1471,7 +1477,7 @@ impl Window {
         let subject = {
             let pack = self.imp().pack.borrow();
             let Some(pack) = &*pack else { return };
-            let Some(home) = catalog::home_for_apps(pack) else { return self.say("This pack has no folder for app icons") };
+            let Some(home) = catalog::home_for_apps(pack) else { return self.say(tr("This pack has no folder for app icons")) };
             let dir = known.as_ref().map_or(home.as_str(), |(id, _)| id.dir.as_str());
             let recipe = known.as_ref().and_then(|(id, _)| pack.recipe(id));
             // Installed apps come first, so these are icons the user knows.
@@ -1518,7 +1524,7 @@ impl Window {
             this.rebuild();
             this.reveal(&id);
             let title = known.as_ref().map_or_else(|| id.name().to_owned(), |(_, title)| title.clone());
-            this.say_with_undo(&format!("{title} built"));
+            this.say_with_undo(&trf("{0} built", &[&title]));
             Ok(())
         });
     }
@@ -1546,8 +1552,10 @@ impl Window {
             match result {
                 Some(Ok(_)) => {
                     window.rebuild();
-                    let what = role.map_or("its own color".to_owned(), |r| format!("the {} color", r.title().to_lowercase()));
-                    window.say_with_undo(&format!("A shape of {shown} takes {what}"));
+                    window.say_with_undo(&match role {
+                        Some(r) => trf("A shape of {0} takes the {1} color", &[&shown, &r.title()]),
+                        None => trf("A shape of {0} takes its own color", &[&shown]),
+                    });
                     Ok(())
                 }
                 Some(Err(error)) => Err(sentence(&error)),
@@ -1575,10 +1583,10 @@ impl Window {
         let ids = |keep: &dyn Fn(&Entry) -> bool| markable.iter().filter(|e| keep(e)).map(|e| e.id.clone()).collect::<Vec<_>>();
         let mut scopes: Vec<(String, Vec<IconId>)> = Vec::new();
         if let Some(section) = imp.section.get().filter(|s| !s.is_cursors()) {
-            scopes.push((format!("Icons in {}", section.title()), ids(&|e| section.holds(e))));
+            scopes.push((trf("Icons in {0}", &[&section.title()]), ids(&|e| section.holds(e))));
         }
-        scopes.push(("App icons".to_owned(), ids(&|e| e.category == Category::Apps)));
-        scopes.push(("Every icon".to_owned(), ids(&|_| true)));
+        scopes.push((tr("App icons").to_owned(), ids(&|e| e.category == Category::Apps)));
+        scopes.push((tr("Every icon").to_owned(), ids(&|_| true)));
         // The same icons twice under two names helps nobody.
         let mut seen = Vec::new();
         scopes.retain(|(_, ids)| !ids.is_empty() && !seen.contains(ids) && (seen.push(ids.clone()), true).1);
@@ -1592,9 +1600,20 @@ impl Window {
             match result {
                 Some(Ok(icons)) => {
                     window.rebuild();
-                    let what = role.map_or("its own color".to_owned(), |r| format!("the {} color", r.title().to_lowercase()));
-                    let icons_text = if icons == 1 { "one icon".to_owned() } else { format!("{} icons", with_commas(icons)) };
-                    window.say_with_undo(&format!("Shapes in {icons_text} take {what}"));
+                    window.say_with_undo(&match role {
+                        Some(r) => trn(
+                            "Shapes in {0} icon take the {1} color",
+                            "Shapes in {0} icons take the {1} color",
+                            icons as u64,
+                            &[&pictogram_core::group_digits(icons), &r.title()],
+                        ),
+                        None => trn(
+                            "Shapes in {0} icon take their own color",
+                            "Shapes in {0} icons take their own color",
+                            icons as u64,
+                            &[&pictogram_core::group_digits(icons)],
+                        ),
+                    });
                     Ok(icons)
                 }
                 Some(Err(error)) => Err(sentence(&error)),
@@ -1636,14 +1655,14 @@ impl Window {
     fn ask_for_name(&self) {
         let Some(item) = self.selected().filter(|i| i.entry().in_pack()) else { return };
         let (id, title) = (item.entry().id.clone(), item.entry().title.clone());
-        let dialog = adw::AlertDialog::new(Some("Add Name"), Some(&format!("Apps that ask for this name will show the {title} icon")));
-        dialog.add_responses(&[("cancel", "Cancel"), ("add", "Add")]);
+        let dialog = adw::AlertDialog::new(Some(tr("Add Name")), Some(&trf("Apps that ask for this name will show the {0} icon", &[&title])));
+        dialog.add_responses(&[("cancel", tr("Cancel")), ("add", tr("Add"))]);
         dialog.set_response_appearance("add", adw::ResponseAppearance::Suggested);
         dialog.set_response_enabled("add", false);
         dialog.set_default_response(Some("add"));
         dialog.set_close_response("cancel");
 
-        let entry = adw::EntryRow::builder().title("Icon name").activates_default(true).build();
+        let entry = adw::EntryRow::builder().title(tr("Icon name")).activates_default(true).build();
         let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
         list.append(&entry);
         let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).build();
@@ -1666,7 +1685,7 @@ impl Window {
                 });
                 apps.append(&row);
             }
-            let group = adw::PreferencesGroup::builder().title("Apps Without Icons").build();
+            let group = adw::PreferencesGroup::builder().title(tr("Apps Without Icons")).build();
             group.add(&apps);
             let scroller = gtk::ScrolledWindow::builder()
                 .hscrollbar_policy(gtk::PolicyType::Never)
@@ -1690,21 +1709,21 @@ impl Window {
                 let text = entry.text();
                 // People paste file names too.
                 let name = text.trim().trim_end_matches(".svg").to_owned();
-                this.change(|pack| pack.add_name(&id, &name).map(drop), &format!("{name} shows {title} now"), None);
+                this.change(|pack| pack.add_name(&id, &name).map(drop), &trf("{0} shows {1} now", &[&name, &title]), None);
             }
         });
     }
 
-    fn step(&self, run: fn(&mut Pack) -> pictogram_core::Result<Option<String>>, verb: &str) {
+    fn step(&self, run: fn(&mut Pack) -> pictogram_core::Result<Option<String>>, done: &'static str) {
         let result = self.imp().pack.borrow_mut().as_mut().map(run);
         match result {
             Some(Ok(Some(label))) => {
                 self.rebuild();
-                self.say(&format!("{verb} “{label}”"));
+                self.say(&trf(done, &[&label]));
             }
             Some(Err(error)) => {
                 let (this, text) = (self.clone(), sentence(&error));
-                glib::spawn_future_local(async move { this.explain("Couldn’t Make Change", &text).await });
+                glib::spawn_future_local(async move { this.explain(tr("Couldn’t Make Change"), &text).await });
             }
             _ => {}
         }
@@ -1723,14 +1742,13 @@ impl Window {
             Ok(report) => {
                 match report.written.len() + report.removed.len() {
                     0 => {}
-                    1 => self.say("1 file saved"),
-                    n => self.say(&format!("{n} files saved")),
+                    n => self.say(&trn("{0} file saved", "{0} files saved", n as u64, &[&n])),
                 }
                 true
             }
             Err(error) => {
                 let (this, text) = (self.clone(), sentence(&error));
-                glib::spawn_future_local(async move { this.explain("Couldn’t Save Changes", &text).await });
+                glib::spawn_future_local(async move { this.explain(tr("Couldn’t Save Changes"), &text).await });
                 false
             }
         }
@@ -1741,8 +1759,8 @@ impl Window {
         if !self.imp().pack.borrow().as_ref().is_some_and(Pack::is_changed) {
             return true;
         }
-        let dialog = adw::AlertDialog::new(Some("Save Changes?"), Some("Unsaved changes to the pack will be permanently lost"));
-        dialog.add_responses(&[("cancel", "Cancel"), ("discard", "Discard"), ("save", "Save")]);
+        let dialog = adw::AlertDialog::new(Some(tr("Save Changes?")), Some(tr("Unsaved changes to the pack will be permanently lost")));
+        dialog.add_responses(&[("cancel", tr("Cancel")), ("discard", tr("Discard")), ("save", tr("Save"))]);
         dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
         dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("save"));
@@ -1765,8 +1783,8 @@ impl Window {
         let (undo, redo) = (pack.as_ref().and_then(|p| p.undo_label()), pack.as_ref().and_then(|p| p.redo_label()));
         set("undo", undo.is_some());
         set("redo", redo.is_some());
-        imp.undo_button.set_tooltip_text(Some(&undo.map_or("Undo".to_owned(), |l| format!("Undo “{l}”"))));
-        imp.redo_button.set_tooltip_text(Some(&redo.map_or("Redo".to_owned(), |l| format!("Redo “{l}”"))));
+        imp.undo_button.set_tooltip_text(Some(&undo.map_or(tr("Undo").to_owned(), |l| trf("Undo “{0}”", &[&l]))));
+        imp.redo_button.set_tooltip_text(Some(&redo.map_or(tr("Redo").to_owned(), |l| trf("Redo “{0}”", &[&l]))));
         set("save", pack.as_ref().is_some_and(Pack::is_changed));
         let follows = pack.as_ref().is_some_and(Pack::follows_color_scheme);
         set("follows-color-scheme", pack.is_some());
@@ -1806,7 +1824,7 @@ impl Window {
 
     fn say_with_undo(&self, text: &str) {
         let toast = adw::Toast::new(&glib::markup_escape_text(text));
-        toast.set_button_label(Some("_Undo"));
+        toast.set_button_label(Some(tr("_Undo")));
         toast.set_action_name(Some("win.undo"));
         self.toast(toast);
     }
@@ -1822,7 +1840,7 @@ impl Window {
 
     async fn explain(&self, heading: &str, body: &str) {
         let dialog = adw::AlertDialog::new(Some(heading), Some(body));
-        dialog.add_response("close", "Close");
+        dialog.add_response("close", tr("Close"));
         dialog.choose_future(Some(self)).await;
     }
 }
@@ -1836,9 +1854,9 @@ fn can_have_roles(entry: &Entry) -> bool {
 /// What to add when an icon's accent versions need a look.
 fn accent_note(report: &ReplaceReport) -> &'static str {
     if report.accent_unmatched {
-        ". None of its colors follow the accent"
+        tr(". None of its colors follow the accent")
     } else if !report.outdated_accents.is_empty() {
-        ". Some accent versions still show the old icon"
+        tr(". Some accent versions still show the old icon")
     } else {
         ""
     }
@@ -1853,16 +1871,4 @@ fn sentence(error: &pictogram_core::Error) -> String {
     let text = error.to_string();
     let mut chars = text.chars();
     chars.next().map_or_else(String::new, |c| c.to_uppercase().collect::<String>() + chars.as_str())
-}
-
-fn with_commas(n: usize) -> String {
-    let digits = n.to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
 }

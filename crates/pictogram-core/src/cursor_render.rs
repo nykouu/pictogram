@@ -29,7 +29,7 @@ impl Svg {
         let (w, h) = self.size();
         let (width, height) = ((w * scale).floor().max(1.0) as u32, (h * scale).floor().max(1.0) as u32);
         if width > MAX_SIDE || height > MAX_SIDE {
-            return Err(Error::BadCursor(format!("it would be {width} by {height} pixels at size {size}")));
+            return Err(Error::BadCursor(crate::trf("it would be {0} by {1} pixels at size {2}", &[&width, &height, &size])));
         }
         let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height).expect("the size is checked");
         let transform = resvg::tiny_skia::Transform::from_scale(scale as f32, scale as f32);

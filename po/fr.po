@@ -1,0 +1,2364 @@
+# French translation of Pictogram.
+# This file is distributed under the same license as Pictogram (GPL-3.0-or-later).
+msgid ""
+msgstr ""
+"Project-Id-Version: pictogram\n"
+"PO-Revision-Date: 2026-12-25\n"
+"Last-Translator: Pictogram contributors\n"
+"Language-Team: French\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#: crates/pictogram-app/src/batch_dialog.rs:80
+msgid "In the same place and size"
+msgstr "Au même endroit et de même taille"
+
+#: crates/pictogram-app/src/batch_dialog.rs:83
+msgid "Exactly the same shape"
+msgstr "Exactement la même forme"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/batch_dialog.rs:86
+msgid "Every shape colored {0}"
+msgstr "Toutes les formes de couleur {0}"
+
+#: crates/pictogram-app/src/batch_dialog.rs:89 crates/pictogram-app/src/roles_dialog.rs:138
+msgid "Shapes"
+msgstr "Formes"
+
+#: crates/pictogram-app/src/batch_dialog.rs:91
+msgid "Own Color (Unmark)"
+msgstr "Couleur propre (démarquer)"
+
+#: crates/pictogram-app/src/batch_dialog.rs:92 crates/pictogram-app/src/export_dialog.rs:270
+msgid "Color"
+msgstr "Couleur"
+
+#: crates/pictogram-app/src/batch_dialog.rs:96 crates/pictogram-app/src/shortcuts.ui:21 crates/pictogram-app/src/window.ui:222
+msgid "Icons"
+msgstr "Icônes"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/batch_dialog.rs:99
+msgid "Finds the shape chosen in {0} in other icons’ dark drawings and gives them all one color, as one step to undo"
+msgstr "Cherche la forme choisie dans {0} dans les dessins sombres des autres icônes et leur donne à toutes une couleur, en une seule étape à annuler"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/batch_dialog.rs:101
+msgid "Finds the shape chosen in {0} in other icons’ light drawings and gives them all one color, as one step to undo"
+msgstr "Cherche la forme choisie dans {0} dans les dessins clairs des autres icônes et leur donne à toutes une couleur, en une seule étape à annuler"
+
+#: crates/pictogram-app/src/batch_dialog.rs:108 crates/pictogram-app/src/roles_dialog.rs:124
+msgid "Keep Gradient Shading"
+msgstr "Garder l’ombrage du dégradé"
+
+#: crates/pictogram-app/src/batch_dialog.rs:109 crates/pictogram-app/src/roles_dialog.rs:127
+msgid "The new color keeps the gradient’s lighter and darker steps"
+msgstr "La nouvelle couleur garde les nuances plus claires et plus sombres du dégradé"
+
+#: crates/pictogram-app/src/batch_dialog.rs:127
+msgid "Show More"
+msgstr "Afficher plus"
+
+#: crates/pictogram-app/src/batch_dialog.rs:129
+msgid "Each picture shows the icon as it will look in a dark style. Click one to leave it out"
+msgstr "Chaque image montre l’icône telle qu’elle apparaîtra avec un style sombre. Cliquez sur l’une d’elles pour l’exclure"
+
+#: crates/pictogram-app/src/batch_dialog.rs:134
+msgid "Mark"
+msgstr "Marquer"
+
+#: crates/pictogram-app/src/batch_dialog.rs:146
+msgid "Mark in Other Icons"
+msgstr "Marquer dans d’autres icônes"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/batch_dialog.rs:234
+msgid "Looking through {0} icon…"
+msgid_plural "Looking through {0} icons…"
+msgstr[0] "Parcours de {0} icône…"
+msgstr[1] "Parcours de {0} icônes…"
+
+#: crates/pictogram-app/src/batch_dialog.rs:247
+msgid "Looking through the icons failed"
+msgstr "Le parcours des icônes a échoué"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/batch_dialog.rs:298
+msgid "Show More ({0} left)"
+msgstr "Afficher plus ({0} restantes)"
+
+#: crates/pictogram-app/src/batch_dialog.rs:326
+msgid "No icon has this shape"
+msgstr "Aucune icône n’a cette forme"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/batch_dialog.rs:327
+msgid "Found in {0} icon"
+msgid_plural "Found in {0} icons"
+msgstr[0] "Trouvée dans {0} icône"
+msgstr[1] "Trouvée dans {0} icônes"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/batch_dialog.rs:328
+msgid "Found in {0} icon, {1} shapes in all"
+msgid_plural "Found in {0} icons, {1} shapes in all"
+msgstr[0] "Trouvée dans {0} icône, {1} formes en tout"
+msgstr[1] "Trouvée dans {0} icônes, {1} formes en tout"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/batch_dialog.rs:343
+msgid "Mark {0} Shape as {1}"
+msgid_plural "Mark {0} Shapes as {1}"
+msgstr[0] "Marquer {0} forme comme {1}"
+msgstr[1] "Marquer {0} formes comme {1}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/batch_dialog.rs:344
+msgid "Unmark {0} Shape"
+msgid_plural "Unmark {0} Shapes"
+msgstr[0] "Démarquer {0} forme"
+msgstr[1] "Démarquer {0} formes"
+
+#: crates/pictogram-app/src/build_dialog.rs:195
+msgid "Remove From Your Shapes"
+msgstr "Retirer de vos formes"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/build_dialog.rs:198
+msgid "Remove {0}"
+msgstr "Retirer {0}"
+
+#: crates/pictogram-app/src/build_dialog.rs:209
+msgid "Your Own Colors"
+msgstr "Vos propres couleurs"
+
+#: crates/pictogram-app/src/build_dialog.rs:211 crates/pictogram-app/src/build_dialog.rs:219
+msgid "Add Shapes…"
+msgstr "Ajouter des formes…"
+
+#: crates/pictogram-app/src/build_dialog.rs:212
+msgid "Add shapes"
+msgstr "Ajouter des formes"
+
+#: crates/pictogram-app/src/build_dialog.rs:230 crates/pictogram-app/src/build_dialog.rs:652 crates/pictogram-app/src/window.rs:1087 crates/pictogram-app/src/window.rs:1282
+msgid "SVG Images"
+msgstr "Images SVG"
+
+#: crates/pictogram-app/src/build_dialog.rs:234
+msgid "Add Shapes"
+msgstr "Ajouter des formes"
+
+#: crates/pictogram-app/src/build_dialog.rs:234 crates/pictogram-app/src/window.rs:1245 crates/pictogram-app/src/window.rs:1659
+msgid "Add"
+msgstr "Ajouter"
+
+#: crates/pictogram-app/src/build_dialog.rs:255 crates/pictogram-app/src/build_dialog.rs:330
+msgid "it isn’t an SVG"
+msgstr "ce n’est pas un SVG"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/build_dialog.rs:261
+msgid "Couldn’t add “{0}”: {1}"
+msgstr "Impossible d’ajouter « {0} » : {1}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/build_dialog.rs:301
+msgid "“{0}” removed from your shapes"
+msgstr "« {0} » retirée de vos formes"
+
+#: crates/pictogram-app/src/build_dialog.rs:301 crates/pictogram-app/src/roles_dialog.rs:151 crates/pictogram-app/src/window.rs:1786 crates/pictogram-app/src/shortcuts.ui:27 crates/pictogram-app/src/window.ui:233
+msgid "Undo"
+msgstr "Annuler"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/build_dialog.rs:307
+msgid "Couldn’t put “{0}” back: {1}"
+msgstr "Impossible de remettre « {0} » : {1}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/build_dialog.rs:312
+msgid "Couldn’t remove “{0}”: {1}"
+msgstr "Impossible de retirer « {0} » : {1}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/build_dialog.rs:344
+msgid "Couldn’t use “{0}”: {1}"
+msgstr "Impossible d’utiliser « {0} » : {1}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/build_dialog.rs:354
+msgid "Couldn’t read “{0}”: {1}"
+msgstr "Impossible de lire « {0} » : {1}"
+
+#: crates/pictogram-app/src/build_dialog.rs:414 crates/pictogram-app/src/build_dialog.rs:505 crates/pictogram-app/src/recolor_dialog.rs:155 crates/pictogram-app/src/window.ui:310
+msgid "Light"
+msgstr "Clair"
+
+#: crates/pictogram-app/src/build_dialog.rs:414 crates/pictogram-app/src/build_dialog.rs:506 crates/pictogram-app/src/recolor_dialog.rs:155 crates/pictogram-app/src/window.ui:311
+msgid "Dark"
+msgstr "Sombre"
+
+#: crates/pictogram-app/src/build_dialog.rs:414
+msgid "Preview"
+msgstr "Aperçu"
+
+#: crates/pictogram-app/src/build_dialog.rs:460 crates/pictogram-app/src/details.rs:66 crates/pictogram-app/src/recolor_dialog.rs:167
+msgid "No dark version"
+msgstr "Pas de version sombre"
+
+#: crates/pictogram-app/src/build_dialog.rs:467
+msgid "Drop a logo here, or choose one"
+msgstr "Déposez un logo ici, ou choisissez-en un"
+
+#: crates/pictogram-app/src/build_dialog.rs:485
+msgid "Beside Other Icons"
+msgstr "À côté d’autres icônes"
+
+#: crates/pictogram-app/src/build_dialog.rs:490
+msgid "Icon Name"
+msgstr "Nom de l’icône"
+
+#: crates/pictogram-app/src/build_dialog.rs:492
+msgid "Logo"
+msgstr "Logo"
+
+#: crates/pictogram-app/src/build_dialog.rs:492
+msgid "Kept from last time"
+msgstr "Conservé depuis la dernière fois"
+
+#: crates/pictogram-app/src/build_dialog.rs:492
+msgid "None yet"
+msgstr "Aucun pour l’instant"
+
+#: crates/pictogram-app/src/build_dialog.rs:493
+msgid "Choose…"
+msgstr "Choisir…"
+
+#: crates/pictogram-app/src/build_dialog.rs:496
+msgid "Dark Version"
+msgstr "Version sombre"
+
+#: crates/pictogram-app/src/build_dialog.rs:510
+msgid "Background"
+msgstr "Arrière-plan"
+
+#: crates/pictogram-app/src/build_dialog.rs:534
+msgid "Top Color"
+msgstr "Couleur du haut"
+
+#: crates/pictogram-app/src/build_dialog.rs:534
+msgid "Bottom Color"
+msgstr "Couleur du bas"
+
+#: crates/pictogram-app/src/build_dialog.rs:536
+msgid "Top"
+msgstr "Haut"
+
+#: crates/pictogram-app/src/build_dialog.rs:536
+msgid "Bottom"
+msgstr "Bas"
+
+#: crates/pictogram-app/src/build_dialog.rs:541
+msgid "Logo in One Color"
+msgstr "Logo d’une seule couleur"
+
+#: crates/pictogram-app/src/build_dialog.rs:542
+msgid "Logo Color"
+msgstr "Couleur du logo"
+
+#: crates/pictogram-app/src/build_dialog.rs:562
+msgid "Logo size"
+msgstr "Taille du logo"
+
+#: crates/pictogram-app/src/build_dialog.rs:564
+msgid "Horizontal position"
+msgstr "Position horizontale"
+
+#: crates/pictogram-app/src/build_dialog.rs:565
+msgid "Vertical position"
+msgstr "Position verticale"
+
+#: crates/pictogram-app/src/build_dialog.rs:570
+msgid "Size"
+msgstr "Taille"
+
+#: crates/pictogram-app/src/build_dialog.rs:570
+msgid "Across"
+msgstr "Horizontal"
+
+#: crates/pictogram-app/src/build_dialog.rs:570
+msgid "Down"
+msgstr "Vertical"
+
+#: crates/pictogram-app/src/build_dialog.rs:577
+msgid "Logo Size and Position"
+msgstr "Taille et position du logo"
+
+#: crates/pictogram-app/src/build_dialog.rs:578
+msgid "Reset"
+msgstr "Réinitialiser"
+
+#: crates/pictogram-app/src/build_dialog.rs:588
+msgid "This icon was replaced or edited after it was built. Applying here discards those edits"
+msgstr "Cette icône a été remplacée ou modifiée après sa construction. Appliquer ici abandonne ces modifications"
+
+#: crates/pictogram-app/src/build_dialog.rs:602 crates/pictogram-app/src/export_dialog.rs:160 crates/pictogram-app/src/export_dialog.rs:307 crates/pictogram-app/src/recolor_dialog.rs:376 crates/pictogram-app/src/window.rs:682 crates/pictogram-app/src/window.rs:703 crates/pictogram-app/src/window.rs:1245 crates/pictogram-app/src/window.rs:1659 crates/pictogram-app/src/window.rs:1763
+msgid "Cancel"
+msgstr "Annuler"
+
+#: crates/pictogram-app/src/build_dialog.rs:603
+msgid "Add to Pack"
+msgstr "Ajouter au pack"
+
+#: crates/pictogram-app/src/build_dialog.rs:603 crates/pictogram-app/src/recolor_dialog.rs:377
+msgid "Apply"
+msgstr "Appliquer"
+
+#: crates/pictogram-app/src/build_dialog.rs:656
+msgid "Choose Logo"
+msgstr "Choisir un logo"
+
+#: crates/pictogram-app/src/build_dialog.rs:788 crates/pictogram-app/src/shortcuts.ui:23 crates/pictogram-app/src/window.ui:247
+msgid "New Icon"
+msgstr "Nouvelle icône"
+
+#: crates/pictogram-app/src/build_dialog.rs:788 crates/pictogram-app/src/shortcuts.ui:24
+msgid "Build Icon"
+msgstr "Construire l’icône"
+
+#: crates/pictogram-app/src/catalog.rs:47
+msgid "Apps"
+msgstr "Applications"
+
+#: crates/pictogram-app/src/catalog.rs:48
+msgid "Folders"
+msgstr "Dossiers"
+
+#: crates/pictogram-app/src/catalog.rs:49
+msgid "File Types"
+msgstr "Types de fichier"
+
+#: crates/pictogram-app/src/catalog.rs:50
+msgid "Devices"
+msgstr "Périphériques"
+
+#: crates/pictogram-app/src/catalog.rs:51
+msgid "Other"
+msgstr "Autres"
+
+#: crates/pictogram-app/src/catalog.rs:52
+msgid "Symbolic"
+msgstr "Symboliques"
+
+#: crates/pictogram-app/src/catalog.rs:153
+msgid "Folder"
+msgstr "Dossier"
+
+#: crates/pictogram-app/src/catalog.rs:154 crates/pictogram-app/src/shortcuts.ui:10 crates/pictogram-app/src/window.ui:191
+msgid "Open Folder"
+msgstr "Dossier ouvert"
+
+#: crates/pictogram-app/src/catalog.rs:155
+msgid "Documents"
+msgstr "Documents"
+
+#: crates/pictogram-app/src/catalog.rs:156
+msgid "Downloads"
+msgstr "Téléchargements"
+
+#: crates/pictogram-app/src/catalog.rs:157
+msgid "Music"
+msgstr "Musique"
+
+#: crates/pictogram-app/src/catalog.rs:158
+msgid "Pictures"
+msgstr "Images"
+
+#: crates/pictogram-app/src/catalog.rs:159
+msgid "Videos"
+msgstr "Vidéos"
+
+#: crates/pictogram-app/src/catalog.rs:160
+msgid "Public"
+msgstr "Public"
+
+#: crates/pictogram-app/src/catalog.rs:161
+msgid "Templates"
+msgstr "Modèles"
+
+#: crates/pictogram-app/src/catalog.rs:162
+msgid "Remote Folder"
+msgstr "Dossier distant"
+
+#: crates/pictogram-app/src/catalog.rs:163
+msgid "Home"
+msgstr "Dossier personnel"
+
+#: crates/pictogram-app/src/catalog.rs:164
+msgid "Desktop"
+msgstr "Bureau"
+
+#: crates/pictogram-app/src/catalog.rs:165
+msgid "Bookmarks"
+msgstr "Signets"
+
+#: crates/pictogram-app/src/catalog.rs:166
+msgid "Empty Trash"
+msgstr "Corbeille vide"
+
+#: crates/pictogram-app/src/catalog.rs:167
+msgid "Full Trash"
+msgstr "Corbeille pleine"
+
+#: crates/pictogram-app/src/catalog.rs:168
+msgid "Server"
+msgstr "Serveur"
+
+#: crates/pictogram-app/src/catalog.rs:169
+msgid "Network"
+msgstr "Réseau"
+
+#: crates/pictogram-app/src/catalog.rs:175 crates/pictogram-app/src/roles_dialog.rs:448 crates/pictogram-core/src/cursors.rs:26 crates/pictogram-core/src/scheme.rs:103
+msgid "Text"
+msgstr "Texte"
+
+#: crates/pictogram-app/src/catalog.rs:176
+msgid "Web Page"
+msgstr "Page web"
+
+#: crates/pictogram-app/src/catalog.rs:177
+msgid "Script"
+msgstr "Script"
+
+#: crates/pictogram-app/src/catalog.rs:178
+msgid "Program"
+msgstr "Programme"
+
+#: crates/pictogram-app/src/catalog.rs:179
+msgid "PDF"
+msgstr "PDF"
+
+#: crates/pictogram-app/src/catalog.rs:180
+msgid "Certificate"
+msgstr "Certificat"
+
+#: crates/pictogram-app/src/catalog.rs:181
+msgid "Image"
+msgstr "Image"
+
+#: crates/pictogram-app/src/catalog.rs:182
+msgid "Audio"
+msgstr "Audio"
+
+#: crates/pictogram-app/src/catalog.rs:183
+msgid "Video"
+msgstr "Vidéo"
+
+#: crates/pictogram-app/src/catalog.rs:184
+msgid "Font"
+msgstr "Police"
+
+#: crates/pictogram-app/src/catalog.rs:185 crates/pictogram-app/src/export_dialog.rs:17
+msgid "Archive"
+msgstr "Archive"
+
+#: crates/pictogram-app/src/catalog.rs:186
+msgid "Document"
+msgstr "Document"
+
+#: crates/pictogram-app/src/catalog.rs:187
+msgid "Spreadsheet"
+msgstr "Classeur"
+
+#: crates/pictogram-app/src/catalog.rs:188
+msgid "Presentation"
+msgstr "Présentation"
+
+#: crates/pictogram-app/src/catalog.rs:189 crates/pictogram-app/src/cursor_details.rs:68
+msgid "Drawing"
+msgstr "Dessin"
+
+#: crates/pictogram-app/src/catalog.rs:190
+msgid "Calendar"
+msgstr "Agenda"
+
+#: crates/pictogram-app/src/cursor_details.rs:66 crates/pictogram-app/src/details.rs:287 crates/pictogram-app/src/details.rs:294
+msgid "Edit"
+msgstr "Modifier"
+
+#: crates/pictogram-app/src/cursor_details.rs:69
+msgid "Hotspot"
+msgstr "Point actif"
+
+#: crates/pictogram-app/src/cursor_details.rs:71
+msgid "Drawn for Size"
+msgstr "Dessiné pour la taille"
+
+#: crates/pictogram-app/src/cursor_details.rs:72
+msgid "Cursor size the pictures are made for, in pixels"
+msgstr "Taille de curseur pour laquelle les images sont faites, en pixels"
+
+#: crates/pictogram-app/src/cursor_details.rs:76
+msgid "Frame Time"
+msgstr "Durée d’image"
+
+#: crates/pictogram-app/src/cursor_details.rs:77
+msgid "Milliseconds each frame shows"
+msgstr "Millisecondes d’affichage de chaque image"
+
+#: crates/pictogram-app/src/cursor_details.rs:80
+msgid "Frames"
+msgstr "Images"
+
+#: crates/pictogram-app/src/cursor_details.rs:81
+msgid "Sizes"
+msgstr "Tailles"
+
+#: crates/pictogram-app/src/cursor_details.rs:82 crates/pictogram-app/src/details.rs:80
+msgid "Names"
+msgstr "Noms"
+
+#: crates/pictogram-app/src/cursor_details.rs:191 crates/pictogram-app/src/details.rs:193 crates/pictogram-app/src/window.rs:1244 crates/pictogram-app/src/window.rs:1658
+msgid "Add Name"
+msgstr "Ajouter un nom"
+
+#: crates/pictogram-app/src/cursor_details.rs:207
+msgid "No Cursor Selected"
+msgstr "Aucun curseur sélectionné"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/cursor_details.rs:258
+msgid "{0} · Not in this pack"
+msgstr "{0} · Pas dans ce pack"
+
+#: crates/pictogram-app/src/cursor_details.rs:261 crates/pictogram-app/src/details.rs:281 crates/pictogram-app/src/details.rs:292
+msgid "Replace…"
+msgstr "Remplacer…"
+
+#: crates/pictogram-app/src/cursor_details.rs:261
+msgid "Add Cursor…"
+msgstr "Ajouter un curseur…"
+
+#: crates/pictogram-app/src/cursor_details.rs:262
+msgid "Choose an SVG, or one for each frame"
+msgstr "Choisissez un SVG, ou un par image"
+
+#: crates/pictogram-app/src/cursor_details.rs:266
+msgid "Only SVG cursors can be edited"
+msgstr "Seuls les curseurs SVG peuvent être modifiés"
+
+#: crates/pictogram-app/src/cursor_details.rs:267
+msgid "Edit in your SVG editor"
+msgstr "Modifier dans votre éditeur SVG"
+
+#: crates/pictogram-app/src/cursor_details.rs:268
+msgid "Moving cursors are replaced with all their frames at once"
+msgstr "Les curseurs animés sont remplacés avec toutes leurs images à la fois"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/cursor_details.rs:271
+msgid "This cursor can’t be read: {0}"
+msgstr "Ce curseur ne peut pas être lu : {0}"
+
+#: crates/pictogram-app/src/cursor_details.rs:272
+msgid "Add an SVG, or drop one or more above. Several make a moving cursor, in the order of their names"
+msgstr "Ajoutez un SVG, ou déposez-en un ou plusieurs ci-dessus. Plusieurs forment un curseur animé, dans l’ordre de leurs noms"
+
+#: crates/pictogram-app/src/cursor_details.rs:274
+msgid "Only pictures are there, no SVGs. Click the preview to move the hotspot, or replace it with SVGs to change the rest"
+msgstr "Il n’y a que des images, aucun SVG. Cliquez sur l’aperçu pour déplacer le point actif, ou remplacez-le par des SVG pour changer le reste"
+
+#: crates/pictogram-app/src/cursor_details.rs:276
+msgid "Click the preview to move the hotspot, or drop SVGs on it"
+msgstr "Cliquez sur l’aperçu pour déplacer le point actif, ou déposez-y des SVG"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/cursor_details.rs:291
+msgid "{0} picture, {1} by {2} pixels"
+msgid_plural "{0} pictures, {1} by {2} pixels"
+msgstr[0] "{0} image, {1} sur {2} pixels"
+msgstr[1] "{0} images, {1} sur {2} pixels"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/cursor_details.rs:298
+msgid "Made at {0}"
+msgstr "Fait aux tailles {0}"
+
+#: crates/pictogram-app/src/cursor_details.rs:298
+msgid "As in its Xcursor file"
+msgstr "Comme dans son fichier Xcursor"
+
+#. The letter after _ is the keyboard shortcut.
+#: crates/pictogram-app/src/cursor_details.rs:395 crates/pictogram-app/src/details.rs:380
+msgid "_Copy Name"
+msgstr "_Copier le nom"
+
+#. The letter after _ is the keyboard shortcut.
+#: crates/pictogram-app/src/cursor_details.rs:398 crates/pictogram-app/src/details.rs:384
+msgid "_Remove Name"
+msgstr "_Retirer le nom"
+
+#: crates/pictogram-app/src/cursor_details.rs:404 crates/pictogram-app/src/details.rs:390
+msgid "Name Options"
+msgstr "Options du nom"
+
+#: crates/pictogram-app/src/cursors.rs:578 crates/pictogram-app/src/tile.rs:162
+msgid "Not in pack"
+msgstr "Pas dans le pack"
+
+#: crates/pictogram-app/src/cursors.rs:579
+msgid "Can’t be read"
+msgstr "Illisible"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/cursors.rs:580
+msgid "{0} frame"
+msgid_plural "{0} frames"
+msgstr[0] "{0} image"
+msgstr[1] "{0} images"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/cursors.rs:587 crates/pictogram-app/src/tile.rs:163
+msgid "{0} name"
+msgid_plural "{0} names"
+msgstr[0] "{0} nom"
+msgstr[1] "{0} noms"
+
+#: crates/pictogram-app/src/details.rs:76
+msgid "Build From a Logo"
+msgstr "Construire à partir d’un logo"
+
+#: crates/pictogram-app/src/details.rs:77
+msgid "Color Roles"
+msgstr "Rôles de couleur"
+
+#: crates/pictogram-app/src/details.rs:78 crates/pictogram-app/src/recolor_dialog.rs:379 crates/pictogram-app/src/recolor_dialog.rs:385
+msgid "Accent Color"
+msgstr "Couleur d’accentuation"
+
+#: crates/pictogram-app/src/details.rs:81 crates/pictogram-app/src/window.rs:43
+msgid "Color Scheme"
+msgstr "Jeu de couleurs"
+
+#: crates/pictogram-app/src/details.rs:218
+msgid "No Icon Selected"
+msgstr "Aucune icône sélectionnée"
+
+#: crates/pictogram-app/src/details.rs:276
+msgid "Not in this pack"
+msgstr "Pas dans ce pack"
+
+#: crates/pictogram-app/src/details.rs:281
+msgid "Add Icon…"
+msgstr "Ajouter une icône…"
+
+#: crates/pictogram-app/src/details.rs:283
+msgid "Choose an SVG for this icon"
+msgstr "Choisissez un SVG pour cette icône"
+
+#: crates/pictogram-app/src/details.rs:284
+msgid "Choose another SVG for the light version"
+msgstr "Choisissez un autre SVG pour la version claire"
+
+#: crates/pictogram-app/src/details.rs:285
+msgid "Choose another SVG"
+msgstr "Choisissez un autre SVG"
+
+#: crates/pictogram-app/src/details.rs:292
+msgid "Add…"
+msgstr "Ajouter…"
+
+#: crates/pictogram-app/src/details.rs:293
+msgid "Choose an SVG for the dark version"
+msgstr "Choisissez un SVG pour la version sombre"
+
+#: crates/pictogram-app/src/details.rs:293
+msgid "Choose another SVG for the dark version"
+msgstr "Choisissez un autre SVG pour la version sombre"
+
+#: crates/pictogram-app/src/details.rs:294
+msgid "Start From Light"
+msgstr "Partir de la claire"
+
+#: crates/pictogram-app/src/details.rs:295
+msgid "Edit a copy of the light version as the dark one"
+msgstr "Modifier une copie de la version claire comme version sombre"
+
+#: crates/pictogram-app/src/details.rs:299
+msgid "This app uses its own icon now. Add an SVG, or drop one above"
+msgstr "Cette application utilise pour l’instant sa propre icône. Ajoutez un SVG, ou déposez-en un ci-dessus"
+
+#: crates/pictogram-app/src/details.rs:300
+msgid "This comes from another theme now. Add an SVG, or drop one above"
+msgstr "Elle vient pour l’instant d’un autre thème. Ajoutez un SVG, ou déposez-en un ci-dessus"
+
+#: crates/pictogram-app/src/details.rs:301
+msgid "Or drop an SVG above"
+msgstr "Ou déposez un SVG ci-dessus"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/details.rs:302
+msgid "This pack has {0} more size of this icon. Replacing changes only this one"
+msgid_plural "This pack has {0} more sizes of this icon. Replacing changes only this one"
+msgstr[0] "Ce pack a {0} autre taille de cette icône. Remplacer ne change que celle-ci"
+msgstr[1] "Ce pack a {0} autres tailles de cette icône. Remplacer ne change que celle-ci"
+
+#: crates/pictogram-app/src/details.rs:313 crates/pictogram-app/src/details.rs:330
+msgid "Takes the desktop’s colors"
+msgstr "Prend les couleurs du bureau"
+
+#: crates/pictogram-app/src/details.rs:314
+msgid "Marked, with things to fix"
+msgstr "Marquée, avec des choses à corriger"
+
+#: crates/pictogram-app/src/details.rs:315
+msgid "Choose shapes that take the desktop’s colors"
+msgstr "Choisissez les formes qui prennent les couleurs du bureau"
+
+#: crates/pictogram-app/src/details.rs:321
+msgid "Change its background, logo or size"
+msgstr "Changer son arrière-plan, son logo ou sa taille"
+
+#: crates/pictogram-app/src/details.rs:322
+msgid "Start over with a background and a logo"
+msgstr "Recommencer avec un arrière-plan et un logo"
+
+#: crates/pictogram-app/src/details.rs:323
+msgid "Put a logo on a background"
+msgstr "Mettre un logo sur un arrière-plan"
+
+#: crates/pictogram-app/src/details.rs:325
+msgid "Changes with the accent"
+msgstr "Change avec l’accentuation"
+
+#: crates/pictogram-app/src/details.rs:325
+msgid "Same in every accent"
+msgstr "Identique pour chaque accentuation"
+
+#: crates/pictogram-app/src/details.rs:336
+msgid "Not Marked"
+msgstr "Non marquée"
+
+#: crates/pictogram-app/src/details.rs:337
+msgid "No Color Sheet"
+msgstr "Pas de feuille de couleurs"
+
+#: crates/pictogram-app/src/details.rs:338
+msgid "Other Rules in the Color Sheet"
+msgstr "Autres règles dans la feuille de couleurs"
+
+#: crates/pictogram-app/src/details.rs:339
+msgid "Missing Color"
+msgstr "Couleur manquante"
+
+#: crates/pictogram-app/src/details.rs:340
+msgid "Fixed Colors"
+msgstr "Couleurs fixes"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/details.rs:342
+msgid "Dark Version: {0}"
+msgstr "Version sombre : {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/details.rs:358
+msgid "In {0}"
+msgstr "Dans {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/details.rs:360
+msgid "Used by {0}"
+msgstr "Utilisé par {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/details.rs:366
+msgid "{0} More"
+msgstr "{0} de plus"
+
+#. The letter after _ is the keyboard shortcut.
+#: crates/pictogram-app/src/details.rs:383
+msgid "_Make Separate Icon"
+msgstr "_Faire une icône séparée"
+
+#: crates/pictogram-app/src/details.rs:400
+msgid "Asks Which App to Use"
+msgstr "Demande quelle application utiliser"
+
+#: crates/pictogram-app/src/details.rs:400
+msgid "Edits in Your Default App"
+msgstr "Modifie dans votre application par défaut"
+
+#: crates/pictogram-app/src/details.rs:402
+msgid "Default App"
+msgstr "Application par défaut"
+
+#: crates/pictogram-app/src/details.rs:402
+msgid "Ask Every Time"
+msgstr "Toujours demander"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/details.rs:411
+msgid "Edits in {0}"
+msgstr "Modifie dans {0}"
+
+#: crates/pictogram-app/src/details.rs:412
+msgid "No SVG Editor Installed"
+msgstr "Aucun éditeur SVG installé"
+
+#: crates/pictogram-app/src/editing.rs:141
+msgid "your SVG editor"
+msgstr "votre éditeur SVG"
+
+#: crates/pictogram-app/src/export_dialog.rs:15
+msgid "Install for Me"
+msgstr "Installer pour moi"
+
+#: crates/pictogram-app/src/export_dialog.rs:15
+msgid "Adds it to the icon themes in your home folder"
+msgstr "L’ajoute aux thèmes d’icônes de votre dossier personnel"
+
+#: crates/pictogram-app/src/export_dialog.rs:16
+msgid "Theme Folders"
+msgstr "Dossiers de thème"
+
+#: crates/pictogram-app/src/export_dialog.rs:16
+msgid "Writes the themes into a folder you choose"
+msgstr "Écrit les thèmes dans un dossier de votre choix"
+
+#: crates/pictogram-app/src/export_dialog.rs:17
+msgid "Packs the themes into one .tar.gz file to share"
+msgstr "Regroupe les thèmes dans un fichier .tar.gz à partager"
+
+#: crates/pictogram-app/src/export_dialog.rs:72
+msgid "Install"
+msgstr "Installer"
+
+#: crates/pictogram-app/src/export_dialog.rs:73
+msgid "Save Archive…"
+msgstr "Enregistrer l’archive…"
+
+#: crates/pictogram-app/src/export_dialog.rs:74 crates/pictogram-app/src/window.rs:703
+msgid "Choose Folder…"
+msgstr "Choisir un dossier…"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/export_dialog.rs:83
+msgid "Makes {0} themes, from {1} on, each with a -dark version"
+msgstr "Crée {0} thèmes, à partir de {1}, chacun avec une version -dark"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/export_dialog.rs:85
+msgid "Makes {0} themes, from {1} on"
+msgstr "Crée {0} thèmes, à partir de {1}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/export_dialog.rs:86
+msgid "Makes two themes, {0} and {1}. Choose the one that suits your desktop’s style"
+msgstr "Crée deux thèmes, {0} et {1}. Choisissez celui qui convient au style de votre bureau"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/export_dialog.rs:87
+msgid "Makes one theme, {0}"
+msgstr "Crée un thème, {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/export_dialog.rs:92
+msgid "The cursors also go in {0}, to pick on their own"
+msgstr "Les curseurs vont aussi dans {0}, à choisir séparément"
+
+#: crates/pictogram-app/src/export_dialog.rs:95
+msgid "The cursors come with the icons"
+msgstr "Les curseurs viennent avec les icônes"
+
+#: crates/pictogram-app/src/export_dialog.rs:115
+msgid "Export Into Folder"
+msgstr "Exporter dans un dossier"
+
+#: crates/pictogram-app/src/export_dialog.rs:120
+msgid "Save Archive"
+msgstr "Enregistrer l’archive"
+
+#: crates/pictogram-app/src/export_dialog.rs:145
+msgid "That would write over the pack you have open. Choose another folder or name"
+msgstr "Cela écraserait le pack ouvert. Choisissez un autre dossier ou un autre nom"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/export_dialog.rs:149
+msgid "Replace “{0}”?"
+msgstr "Remplacer « {0} » ?"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/export_dialog.rs:150
+msgid "Replace {0} Theme?"
+msgid_plural "Replace {0} Themes?"
+msgstr[0] "Remplacer {0} thème ?"
+msgstr[1] "Remplacer {0} thèmes ?"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/export_dialog.rs:154
+msgid "{0} and {1} more"
+msgid_plural "{0} and {1} more"
+msgstr[0] "{0} et {1} de plus"
+msgstr[1] "{0} et {1} de plus"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/export_dialog.rs:158
+msgid "{0} in {1} will be deleted and written anew"
+msgstr "{0} dans {1} seront supprimés et réécrits"
+
+#: crates/pictogram-app/src/export_dialog.rs:160
+msgid "Replace"
+msgstr "Remplacer"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/export_dialog.rs:200
+msgid "{0} installed"
+msgstr "{0} installé"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/export_dialog.rs:200
+msgid "Exported to {0}"
+msgstr "Exporté dans {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/export_dialog.rs:203
+msgid "{0} keeps its color on KDE"
+msgstr "{0} garde sa couleur sous KDE"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/export_dialog.rs:204
+msgid "{0} folder keeps its color on KDE"
+msgid_plural "{0} folders keep their color on KDE"
+msgstr[0] "{0} dossier garde sa couleur sous KDE"
+msgstr[1] "{0} dossiers gardent leur couleur sous KDE"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/export_dialog.rs:211
+msgid "Couldn’t export: {0}"
+msgstr "Impossible d’exporter : {0}"
+
+#: crates/pictogram-app/src/export_dialog.rs:212
+msgid "Something went wrong while exporting"
+msgstr "Un problème est survenu pendant l’exportation"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/export_dialog.rs:220
+msgid "{0} color"
+msgid_plural "{0} colors"
+msgstr[0] "{0} couleur"
+msgstr[1] "{0} couleurs"
+
+#: crates/pictogram-app/src/export_dialog.rs:254
+msgid "Every Color"
+msgstr "Toutes les couleurs"
+
+#: crates/pictogram-app/src/export_dialog.rs:259
+msgid "Theme Name"
+msgstr "Nom du thème"
+
+#: crates/pictogram-app/src/export_dialog.rs:262
+msgid "Folder Color"
+msgstr "Couleur des dossiers"
+
+#: crates/pictogram-app/src/export_dialog.rs:263
+msgid "Color App Icons Too"
+msgstr "Colorer aussi les icônes d’applications"
+
+#: crates/pictogram-app/src/export_dialog.rs:263
+msgid "For the app icons that have a version in each color"
+msgstr "Pour les icônes d’applications qui ont une version dans chaque couleur"
+
+#: crates/pictogram-app/src/export_dialog.rs:266
+msgid "Follow Plasma’s Accent Color"
+msgstr "Suivre la couleur d’accentuation de Plasma"
+
+#: crates/pictogram-app/src/export_dialog.rs:267
+msgid "Folders change with the accent on KDE. Elsewhere they keep the color above, but lighter shades can look paler"
+msgstr "Les dossiers changent avec l’accentuation sous KDE. Ailleurs, ils gardent la couleur ci-dessus, mais les nuances claires peuvent paraître plus pâles"
+
+#: crates/pictogram-app/src/export_dialog.rs:277
+msgid "Also as a Cursor Theme"
+msgstr "Aussi comme thème de curseurs"
+
+#: crates/pictogram-app/src/export_dialog.rs:278
+msgid "A theme of only the cursors, for choosing them apart from the icons"
+msgstr "Un thème avec seulement les curseurs, à choisir à part des icônes"
+
+#: crates/pictogram-app/src/export_dialog.rs:280 crates/pictogram-app/src/window.rs:45
+msgid "Cursors"
+msgstr "Curseurs"
+
+#: crates/pictogram-app/src/export_dialog.rs:282
+msgid "Export As"
+msgstr "Exporter en tant que"
+
+#: crates/pictogram-app/src/export_dialog.rs:295
+msgid "Changes that aren’t saved yet are included"
+msgstr "Les modifications pas encore enregistrées sont incluses"
+
+#: crates/pictogram-app/src/export_dialog.rs:302
+msgid "Exporting…"
+msgstr "Exportation…"
+
+#: crates/pictogram-app/src/export_dialog.rs:314
+msgid "Export Pack"
+msgstr "Exporter le pack"
+
+#: crates/pictogram-app/src/main.rs:107
+msgid "Edit Linux icon packs"
+msgstr "Modifiez des packs d’icônes pour Linux"
+
+#. put your names here, one per line, to be thanked in About.
+#: crates/pictogram-app/src/main.rs:111
+msgid "translator-credits"
+msgstr ""
+
+#: crates/pictogram-app/src/recolor_dialog.rs:31
+msgid "Hue Range"
+msgstr "Plage de teinte"
+
+#: crates/pictogram-app/src/recolor_dialog.rs:31
+msgid "Color Swap"
+msgstr "Échange de couleurs"
+
+#: crates/pictogram-app/src/recolor_dialog.rs:31
+msgid "Off"
+msgstr "Désactivé"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/recolor_dialog.rs:72
+msgid "{0} shown above"
+msgstr "{0} affiché ci-dessus"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/recolor_dialog.rs:103
+msgid "{0} of {1}"
+msgstr "{0} sur {1}"
+
+#: crates/pictogram-app/src/recolor_dialog.rs:105
+msgid "No color is in this range. Click one below to use it"
+msgstr "Aucune couleur n’est dans cette plage. Cliquez sur l’une d’elles ci-dessous pour l’utiliser"
+
+#: crates/pictogram-app/src/recolor_dialog.rs:106
+msgid "Every color in this range shifts to the accent. The rest stays as drawn"
+msgstr "Chaque couleur de cette plage passe à l’accentuation. Le reste reste tel que dessiné"
+
+#: crates/pictogram-app/src/recolor_dialog.rs:107
+msgid "This icon has none of the accent shades. Try a hue range"
+msgstr "Cette icône n’a aucune des nuances d’accentuation. Essayez une plage de teinte"
+
+#: crates/pictogram-app/src/recolor_dialog.rs:108
+msgid "Only the accent’s own shades are exchanged. Best for folders"
+msgstr "Seules les nuances propres à l’accentuation sont échangées. Idéal pour les dossiers"
+
+#: crates/pictogram-app/src/recolor_dialog.rs:109
+msgid "This icon looks the same with every accent. Click a color below to let it follow"
+msgstr "Cette icône est identique avec chaque accentuation. Cliquez sur une couleur ci-dessous pour qu’elle la suive"
+
+#: crates/pictogram-app/src/recolor_dialog.rs:199
+msgid "All Accents"
+msgstr "Toutes les accentuations"
+
+#: crates/pictogram-app/src/recolor_dialog.rs:217
+msgid "Follow Accent"
+msgstr "Suivre l’accentuation"
+
+#: crates/pictogram-app/src/recolor_dialog.rs:231
+msgid "First hue"
+msgstr "Première teinte"
+
+#: crates/pictogram-app/src/recolor_dialog.rs:232
+msgid "Last hue"
+msgstr "Dernière teinte"
+
+#: crates/pictogram-app/src/recolor_dialog.rs:233
+msgid "Least saturation"
+msgstr "Saturation minimale"
+
+#: crates/pictogram-app/src/recolor_dialog.rs:239
+msgid "From"
+msgstr "De"
+
+#: crates/pictogram-app/src/recolor_dialog.rs:239
+msgid "To"
+msgstr "À"
+
+#: crates/pictogram-app/src/recolor_dialog.rs:239
+msgid "Saturation"
+msgstr "Saturation"
+
+#: crates/pictogram-app/src/recolor_dialog.rs:266
+msgid "Colors That Change"
+msgstr "Couleurs qui changent"
+
+#: crates/pictogram-app/src/recolor_dialog.rs:269
+msgid "This icon has only greys"
+msgstr "Cette icône n’a que des gris"
+
+#: crates/pictogram-app/src/roles_dialog.rs:82
+msgid "Light Style"
+msgstr "Style clair"
+
+#: crates/pictogram-app/src/roles_dialog.rs:82
+msgid "Dark Style"
+msgstr "Style sombre"
+
+#: crates/pictogram-app/src/roles_dialog.rs:82
+msgid "As Saved"
+msgstr "Tel qu’enregistré"
+
+#: crates/pictogram-app/src/roles_dialog.rs:107
+msgid "More Colors"
+msgstr "Plus de couleurs"
+
+#: crates/pictogram-app/src/roles_dialog.rs:108
+msgid "Unmark"
+msgstr "Démarquer"
+
+#: crates/pictogram-app/src/roles_dialog.rs:108
+msgid "Keep its own color"
+msgstr "Garder sa propre couleur"
+
+#: crates/pictogram-app/src/roles_dialog.rs:118
+msgid "Same in Other Icons…"
+msgstr "Pareil dans d’autres icônes…"
+
+#: crates/pictogram-app/src/roles_dialog.rs:119
+msgid "Give this shape, or its color, a role in many icons at once"
+msgstr "Donner un rôle à cette forme, ou à sa couleur, dans de nombreuses icônes à la fois"
+
+#: crates/pictogram-app/src/roles_dialog.rs:140
+msgid "Color for the Chosen Shape"
+msgstr "Couleur de la forme choisie"
+
+#: crates/pictogram-app/src/roles_dialog.rs:154
+msgid "Light Drawing"
+msgstr "Dessin clair"
+
+#: crates/pictogram-app/src/roles_dialog.rs:155
+msgid "Dark Drawing"
+msgstr "Dessin sombre"
+
+#: crates/pictogram-app/src/roles_dialog.rs:162 crates/pictogram-core/src/scheme.rs:104
+msgid "Accent"
+msgstr "Accentuation"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/roles_dialog.rs:167
+msgid "Color Roles of {0}"
+msgstr "Rôles de couleur de {0}"
+
+#: crates/pictogram-app/src/roles_dialog.rs:401
+msgid "Click a shape, or choose one in the list. Click again for its group, and again for what is under it"
+msgstr "Cliquez sur une forme, ou choisissez-en une dans la liste. Cliquez encore pour son groupe, et encore pour ce qui est dessous"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/roles_dialog.rs:402
+msgid "{0}: a color goes to every shape in it, apart from see-through shades"
+msgstr "{0} : une couleur va à chaque forme qu’il contient, sauf les ombres transparentes"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/roles_dialog.rs:404
+msgid "{0} takes the {1} color, with its gradient’s shading"
+msgstr "{0} prend la couleur {1}, avec l’ombrage de son dégradé"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/roles_dialog.rs:405
+msgid "{0} takes the {1} color"
+msgstr "{0} prend la couleur {1}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/roles_dialog.rs:406
+msgid "{0} keeps its own color"
+msgstr "{0} garde sa propre couleur"
+
+#: crates/pictogram-app/src/roles_dialog.rs:441
+msgid "Group"
+msgstr "Groupe"
+
+#: crates/pictogram-app/src/roles_dialog.rs:442
+msgid "Rectangle"
+msgstr "Rectangle"
+
+#: crates/pictogram-app/src/roles_dialog.rs:443
+msgid "Circle"
+msgstr "Cercle"
+
+#: crates/pictogram-app/src/roles_dialog.rs:444
+msgid "Ellipse"
+msgstr "Ellipse"
+
+#: crates/pictogram-app/src/roles_dialog.rs:445
+msgid "Polygon"
+msgstr "Polygone"
+
+#: crates/pictogram-app/src/roles_dialog.rs:446
+msgid "Line"
+msgstr "Ligne"
+
+#: crates/pictogram-app/src/roles_dialog.rs:447 crates/pictogram-core/src/cursors.rs:38
+msgid "Copy"
+msgstr "Copie"
+
+#: crates/pictogram-app/src/roles_dialog.rs:449
+msgid "Path"
+msgstr "Chemin"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/roles_dialog.rs:452
+msgid "{0} “{1}”"
+msgstr "{0} « {1} »"
+
+#: crates/pictogram-app/src/window.rs:42
+msgid "No Dark Version"
+msgstr "Sans version sombre"
+
+#: crates/pictogram-app/src/window.rs:44
+msgid "Missing Icons"
+msgstr "Icônes manquantes"
+
+#: crates/pictogram-app/src/window.rs:46
+msgid "Missing Cursors"
+msgstr "Curseurs manquants"
+
+#: crates/pictogram-app/src/window.rs:47
+msgid "Unsaved Changes"
+msgstr "Modifications non enregistrées"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:252
+msgid "Undid “{0}”"
+msgstr "« {0} » annulé"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:253
+msgid "Redid “{0}”"
+msgstr "« {0} » rétabli"
+
+#: crates/pictogram-app/src/window.rs:279 crates/pictogram-app/src/window.rs:294
+msgid "Name copied"
+msgstr "Nom copié"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:283
+msgid "{0} is a separate icon now"
+msgstr "{0} est maintenant une icône séparée"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:287 crates/pictogram-app/src/window.rs:302
+msgid "{0} removed"
+msgstr "{0} retiré"
+
+#: crates/pictogram-app/src/window.rs:310
+msgid "Icons follow the color scheme"
+msgstr "Les icônes suivent le jeu de couleurs"
+
+#: crates/pictogram-app/src/window.rs:310
+msgid "Icons keep their own colors"
+msgstr "Les icônes gardent leurs propres couleurs"
+
+#: crates/pictogram-app/src/window.rs:493
+msgid "Search cursor names"
+msgstr "Rechercher des noms de curseurs"
+
+#: crates/pictogram-app/src/window.rs:493 crates/pictogram-app/src/window.ui:303
+msgid "Search apps and icon names"
+msgstr "Rechercher des applications et des noms d’icônes"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:560
+msgid "Hotspot of {0} moved"
+msgstr "Point actif de {0} déplacé"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:572
+msgid "{0} changed"
+msgstr "{0} modifié"
+
+#: crates/pictogram-app/src/window.rs:583
+msgid "Open Icon Pack"
+msgstr "Ouvrir un pack d’icônes"
+
+#: crates/pictogram-app/src/window.rs:587
+msgid "Only folders on this computer can be opened"
+msgstr "Seuls les dossiers de cet ordinateur peuvent être ouverts"
+
+#: crates/pictogram-app/src/window.rs:611
+msgid "Archives"
+msgstr "Archives"
+
+#: crates/pictogram-app/src/window.rs:617 crates/pictogram-app/src/shortcuts.ui:13
+msgid "Open Archive"
+msgstr "Ouvrir une archive"
+
+#: crates/pictogram-app/src/window.rs:626
+msgid "Choose Where to Unpack"
+msgstr "Choisir où décompresser"
+
+#: crates/pictogram-app/src/window.rs:626
+msgid "Unpack Here"
+msgstr "Décompresser ici"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:638 crates/pictogram-app/src/window.rs:642 crates/pictogram-app/src/window.rs:749
+msgid "Couldn’t Open “{0}”"
+msgstr "Impossible d’ouvrir « {0} »"
+
+#: crates/pictogram-app/src/window.rs:642
+msgid "Something went wrong while unpacking it"
+msgstr "Un problème est survenu pendant la décompression"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:648 crates/pictogram-app/src/window.rs:651
+msgid "Unpacked to {0}"
+msgstr "Décompressé dans {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:654
+msgid "{0} unsafe entry was left out"
+msgid_plural "{0} unsafe entries were left out"
+msgstr[0] "{0} entrée non sûre a été écartée"
+msgstr[1] "{0} entrées non sûres ont été écartées"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:679
+msgid "The archive holds {0} packs. The others stay beside it and can be opened later"
+msgstr "L’archive contient {0} packs. Les autres restent à côté et peuvent être ouverts plus tard"
+
+#: crates/pictogram-app/src/window.rs:680
+msgid "Choose a Pack"
+msgstr "Choisir un pack"
+
+#: crates/pictogram-app/src/window.rs:682
+msgid "Open"
+msgstr "Ouvrir"
+
+#: crates/pictogram-app/src/window.rs:698
+msgid "Pack Name"
+msgstr "Nom du pack"
+
+#: crates/pictogram-app/src/window.rs:701 crates/pictogram-app/src/shortcuts.ui:12
+msgid "New Pack"
+msgstr "Nouveau pack"
+
+#: crates/pictogram-app/src/window.rs:701
+msgid "A folder with this name is made where you choose"
+msgstr "Un dossier portant ce nom est créé à l’endroit choisi"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:719
+msgid "Choose Where to Put “{0}”"
+msgstr "Choisir où placer « {0} »"
+
+#: crates/pictogram-app/src/window.rs:719
+msgid "Create Here"
+msgstr "Créer ici"
+
+#: crates/pictogram-app/src/window.rs:723
+msgid "Couldn’t Make Pack"
+msgstr "Impossible de créer le pack"
+
+#: crates/pictogram-app/src/window.rs:753
+msgid "Couldn’t Open Pack"
+msgstr "Impossible d’ouvrir le pack"
+
+#: crates/pictogram-app/src/window.rs:753
+msgid "Something went wrong while reading it"
+msgstr "Un problème est survenu pendant la lecture"
+
+#: crates/pictogram-app/src/window.rs:958
+msgid "To Do"
+msgstr "À faire"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1003
+msgid "{0} cursor"
+msgid_plural "{0} cursors"
+msgstr[0] "{0} curseur"
+msgstr[1] "{0} curseurs"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1005
+msgid "{0} icon"
+msgid_plural "{0} icons"
+msgstr[0] "{0} icône"
+msgstr[1] "{0} icônes"
+
+#: crates/pictogram-app/src/window.rs:1013
+msgid "No Results Found"
+msgstr "Aucun résultat trouvé"
+
+#: crates/pictogram-app/src/window.rs:1013
+msgid "Try a different search or section"
+msgstr "Essayez une autre recherche ou une autre section"
+
+#: crates/pictogram-app/src/window.rs:1015
+msgid "No Unsaved Icons"
+msgstr "Aucune icône non enregistrée"
+
+#: crates/pictogram-app/src/window.rs:1015
+msgid "Changed cursors are marked with a dot under Cursors until they are saved"
+msgstr "Les curseurs modifiés sont marqués d’un point dans Curseurs jusqu’à leur enregistrement"
+
+#: crates/pictogram-app/src/window.rs:1017
+msgid "No Unsaved Changes"
+msgstr "Aucune modification non enregistrée"
+
+#: crates/pictogram-app/src/window.rs:1017
+msgid "Edited icons appear here until they are saved"
+msgstr "Les icônes modifiées apparaissent ici jusqu’à leur enregistrement"
+
+#: crates/pictogram-app/src/window.rs:1018 crates/pictogram-app/src/window.rs:1019 crates/pictogram-app/src/window.rs:1020 crates/pictogram-app/src/window.rs:1021
+msgid "All Done"
+msgstr "Tout est fait"
+
+#: crates/pictogram-app/src/window.rs:1018
+msgid "Every app icon has a dark version"
+msgstr "Chaque icône d’application a une version sombre"
+
+#: crates/pictogram-app/src/window.rs:1019
+msgid "Every icon takes the desktop’s colors"
+msgstr "Chaque icône prend les couleurs du bureau"
+
+#: crates/pictogram-app/src/window.rs:1020
+msgid "Every installed app and common folder has an icon in this pack"
+msgstr "Chaque application installée et chaque dossier courant a une icône dans ce pack"
+
+#: crates/pictogram-app/src/window.rs:1021
+msgid "The pack has every usual cursor"
+msgstr "Le pack a tous les curseurs habituels"
+
+#: crates/pictogram-app/src/window.rs:1022
+msgid "No Cursors"
+msgstr "Aucun curseur"
+
+#: crates/pictogram-app/src/window.rs:1023
+msgid "No Icons"
+msgstr "Aucune icône"
+
+#: crates/pictogram-app/src/window.rs:1091
+msgid "Choose Cursor Pictures"
+msgstr "Choisir les images du curseur"
+
+#: crates/pictogram-app/src/window.rs:1125
+msgid "No Pictures Found"
+msgstr "Aucune image trouvée"
+
+#: crates/pictogram-app/src/window.rs:1125
+msgid "Choose SVG files, or a folder that holds them"
+msgstr "Choisissez des fichiers SVG, ou un dossier qui en contient"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1133 crates/pictogram-app/src/window.rs:1301 crates/pictogram-app/src/window.rs:1358
+msgid "Couldn’t Read “{0}”"
+msgstr "Impossible de lire « {0} »"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1157 crates/pictogram-app/src/window.rs:1313
+msgid "{0} replaced"
+msgstr "{0} remplacé"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1158 crates/pictogram-app/src/window.rs:1320
+msgid "{0} added"
+msgstr "{0} ajouté"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1159
+msgid "{0} replaced with {1} frame"
+msgid_plural "{0} replaced with {1} frames"
+msgstr[0] "{0} remplacé avec {1} image"
+msgstr[1] "{0} remplacé avec {1} images"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1160
+msgid "{0} added with {1} frame"
+msgid_plural "{0} added with {1} frames"
+msgstr[0] "{0} ajouté avec {1} image"
+msgstr[1] "{0} ajouté avec {1} images"
+
+#: crates/pictogram-app/src/window.rs:1163
+msgid "Couldn’t Use the Pictures"
+msgstr "Impossible d’utiliser les images"
+
+#: crates/pictogram-app/src/window.rs:1196 crates/pictogram-app/src/window.rs:1343
+msgid "No SVG Editor Found"
+msgstr "Aucun éditeur SVG trouvé"
+
+#: crates/pictogram-app/src/window.rs:1196 crates/pictogram-app/src/window.rs:1343
+msgid "Install an app that edits SVG files, such as Inkscape"
+msgstr "Installez une application qui modifie les fichiers SVG, comme Inkscape"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1212 crates/pictogram-app/src/window.rs:1373
+msgid "Changes to {0} appear here when they are saved in {1}"
+msgstr "Les modifications de {0} apparaissent ici une fois enregistrées dans {1}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1213 crates/pictogram-app/src/window.rs:1374
+msgid "Couldn’t Open {0}"
+msgstr "Impossible d’ouvrir {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1235 crates/pictogram-app/src/window.rs:1387
+msgid "{0} updated"
+msgstr "{0} mis à jour"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1237 crates/pictogram-app/src/window.rs:1392
+msgid "{0} wasn’t updated: {1}"
+msgstr "{0} n’a pas été mis à jour : {1}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1244
+msgid "Apps that ask for this cursor name will show {0}"
+msgstr "Les applications qui demandent ce nom de curseur afficheront {0}"
+
+#: crates/pictogram-app/src/window.rs:1250
+msgid "Cursor name"
+msgstr "Nom du curseur"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1264 crates/pictogram-app/src/window.rs:1712
+msgid "{0} shows {1} now"
+msgstr "{0} affiche maintenant {1}"
+
+#: crates/pictogram-app/src/window.rs:1286
+msgid "Choose Dark Icon"
+msgstr "Choisir l’icône sombre"
+
+#: crates/pictogram-app/src/window.rs:1286
+msgid "Choose Icon"
+msgstr "Choisir une icône"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1314
+msgid "{0} replaced for {1} name"
+msgid_plural "{0} replaced for {1} names"
+msgstr[0] "{0} remplacé pour {1} nom"
+msgstr[1] "{0} remplacé pour {1} noms"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1328
+msgid "Couldn’t Use “{0}”"
+msgstr "Impossible d’utiliser « {0} »"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1387
+msgid "{0} dark version updated"
+msgstr "Version sombre de {0} mise à jour"
+
+#: crates/pictogram-app/src/window.rs:1412 crates/pictogram-app/src/window.rs:1726
+msgid "Couldn’t Make Change"
+msgstr "Impossible d’effectuer la modification"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1453
+msgid "Accent of {0} changed"
+msgstr "Accentuation de {0} modifiée"
+
+#: crates/pictogram-app/src/window.rs:1455
+msgid "Only SVG icons can follow the accent"
+msgstr "Seules les icônes SVG peuvent suivre l’accentuation"
+
+#: crates/pictogram-app/src/window.rs:1458
+msgid "Couldn’t Read Icon"
+msgstr "Impossible de lire l’icône"
+
+#: crates/pictogram-app/src/window.rs:1480
+msgid "This pack has no folder for app icons"
+msgstr "Ce pack n’a pas de dossier pour les icônes d’applications"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1527
+msgid "{0} built"
+msgstr "{0} construit"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1556
+msgid "A shape of {0} takes the {1} color"
+msgstr "Une forme de {0} prend la couleur {1}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1557
+msgid "A shape of {0} takes its own color"
+msgstr "Une forme de {0} prend sa propre couleur"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1586
+msgid "Icons in {0}"
+msgstr "Icônes dans {0}"
+
+#: crates/pictogram-app/src/window.rs:1588
+msgid "App icons"
+msgstr "Icônes d’applications"
+
+#: crates/pictogram-app/src/window.rs:1589
+msgid "Every icon"
+msgstr "Toutes les icônes"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1604
+msgid "Shapes in {0} icon take the {1} color"
+msgid_plural "Shapes in {0} icons take the {1} color"
+msgstr[0] "Des formes dans {0} icône prennent la couleur {1}"
+msgstr[1] "Des formes dans {0} icônes prennent la couleur {1}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1610
+msgid "Shapes in {0} icon take their own color"
+msgid_plural "Shapes in {0} icons take their own color"
+msgstr[0] "Des formes dans {0} icône prennent leur propre couleur"
+msgstr[1] "Des formes dans {0} icônes prennent leur propre couleur"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1658
+msgid "Apps that ask for this name will show the {0} icon"
+msgstr "Les applications qui demandent ce nom afficheront l’icône {0}"
+
+#: crates/pictogram-app/src/window.rs:1665
+msgid "Icon name"
+msgstr "Nom de l’icône"
+
+#: crates/pictogram-app/src/window.rs:1688
+msgid "Apps Without Icons"
+msgstr "Applications sans icônes"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1745
+msgid "{0} file saved"
+msgid_plural "{0} files saved"
+msgstr[0] "{0} fichier enregistré"
+msgstr[1] "{0} fichiers enregistrés"
+
+#: crates/pictogram-app/src/window.rs:1751
+msgid "Couldn’t Save Changes"
+msgstr "Impossible d’enregistrer les modifications"
+
+#: crates/pictogram-app/src/window.rs:1762
+msgid "Save Changes?"
+msgstr "Enregistrer les modifications ?"
+
+#: crates/pictogram-app/src/window.rs:1762
+msgid "Unsaved changes to the pack will be permanently lost"
+msgstr "Les modifications non enregistrées du pack seront définitivement perdues"
+
+#: crates/pictogram-app/src/window.rs:1763
+msgid "Discard"
+msgstr "Abandonner"
+
+#: crates/pictogram-app/src/window.rs:1763 crates/pictogram-app/src/shortcuts.ui:11 crates/pictogram-app/src/window.ui:260
+msgid "Save"
+msgstr "Enregistrer"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1786
+msgid "Undo “{0}”"
+msgstr "Annuler « {0} »"
+
+#: crates/pictogram-app/src/window.rs:1787 crates/pictogram-app/src/shortcuts.ui:28 crates/pictogram-app/src/window.ui:240
+msgid "Redo"
+msgstr "Rétablir"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-app/src/window.rs:1787
+msgid "Redo “{0}”"
+msgstr "Rétablir « {0} »"
+
+#. The letter after _ is the keyboard shortcut.
+#: crates/pictogram-app/src/window.rs:1827
+msgid "_Undo"
+msgstr "_Annuler"
+
+#: crates/pictogram-app/src/window.rs:1843
+msgid "Close"
+msgstr "Fermer"
+
+#: crates/pictogram-app/src/window.rs:1857
+msgid ". None of its colors follow the accent"
+msgstr ". Aucune de ses couleurs ne suit l’accentuation"
+
+#: crates/pictogram-app/src/window.rs:1859
+msgid ". Some accent versions still show the old icon"
+msgstr ". Certaines versions d’accentuation montrent encore l’ancienne icône"
+
+#: crates/pictogram-core/src/archive.rs:75
+msgid "only .tar.gz, .tar.xz, .tar and .zip can be opened"
+msgstr "seuls les .tar.gz, .tar.xz, .tar et .zip peuvent être ouverts"
+
+#: crates/pictogram-core/src/build.rs:130
+msgid "the background has no size"
+msgstr "l’arrière-plan n’a pas de taille"
+
+#: crates/pictogram-core/src/build.rs:138
+msgid "the background is empty"
+msgstr "l’arrière-plan est vide"
+
+#: crates/pictogram-core/src/build.rs:157 crates/pictogram-core/src/build.rs:233
+msgid "it has no size"
+msgstr "il n’a pas de taille"
+
+#: crates/pictogram-core/src/build.rs:171 crates/pictogram-core/src/pack.rs:997
+msgid "its first element isn't <svg>"
+msgstr "son premier élément n’est pas <svg>"
+
+#: crates/pictogram-core/src/build.rs:236
+msgid "it is empty"
+msgstr "il est vide"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/cursor_render.rs:32
+msgid "it would be {0} by {1} pixels at size {2}"
+msgstr "il ferait {0} sur {1} pixels à la taille {2}"
+
+#: crates/pictogram-core/src/cursors.rs:24
+msgid "Pointer"
+msgstr "Pointeur"
+
+#: crates/pictogram-core/src/cursors.rs:25
+msgid "Link"
+msgstr "Lien"
+
+#: crates/pictogram-core/src/cursors.rs:27
+msgid "Vertical Text"
+msgstr "Texte vertical"
+
+#: crates/pictogram-core/src/cursors.rs:28
+msgid "Busy"
+msgstr "Occupé"
+
+#: crates/pictogram-core/src/cursors.rs:29
+msgid "Working in Background"
+msgstr "Travail en arrière-plan"
+
+#: crates/pictogram-core/src/cursors.rs:30
+msgid "Help"
+msgstr "Aide"
+
+#: crates/pictogram-core/src/cursors.rs:31
+msgid "Menu"
+msgstr "Menu"
+
+#: crates/pictogram-core/src/cursors.rs:32
+msgid "Crosshair"
+msgstr "Réticule"
+
+#: crates/pictogram-core/src/cursors.rs:33
+msgid "Cell"
+msgstr "Cellule"
+
+#: crates/pictogram-core/src/cursors.rs:34
+msgid "Move"
+msgstr "Déplacer"
+
+#: crates/pictogram-core/src/cursors.rs:35
+msgid "Scroll"
+msgstr "Défiler"
+
+#: crates/pictogram-core/src/cursors.rs:36
+msgid "Open Hand"
+msgstr "Main ouverte"
+
+#: crates/pictogram-core/src/cursors.rs:37
+msgid "Closed Hand"
+msgstr "Main fermée"
+
+#: crates/pictogram-core/src/cursors.rs:39
+msgid "Make Link"
+msgstr "Créer un lien"
+
+#: crates/pictogram-core/src/cursors.rs:40
+msgid "No Drop"
+msgstr "Dépôt impossible"
+
+#: crates/pictogram-core/src/cursors.rs:41
+msgid "Not Allowed"
+msgstr "Interdit"
+
+#: crates/pictogram-core/src/cursors.rs:42
+msgid "Zoom In"
+msgstr "Zoom avant"
+
+#: crates/pictogram-core/src/cursors.rs:43
+msgid "Zoom Out"
+msgstr "Zoom arrière"
+
+#: crates/pictogram-core/src/cursors.rs:44
+msgid "Column Resize"
+msgstr "Redimensionner la colonne"
+
+#: crates/pictogram-core/src/cursors.rs:45
+msgid "Row Resize"
+msgstr "Redimensionner la ligne"
+
+#: crates/pictogram-core/src/cursors.rs:46
+msgid "Resize Up"
+msgstr "Redimensionner vers le haut"
+
+#: crates/pictogram-core/src/cursors.rs:47
+msgid "Resize Down"
+msgstr "Redimensionner vers le bas"
+
+#: crates/pictogram-core/src/cursors.rs:48
+msgid "Resize Right"
+msgstr "Redimensionner vers la droite"
+
+#: crates/pictogram-core/src/cursors.rs:49
+msgid "Resize Left"
+msgstr "Redimensionner vers la gauche"
+
+#: crates/pictogram-core/src/cursors.rs:50
+msgid "Resize Top Right"
+msgstr "Redimensionner en haut à droite"
+
+#: crates/pictogram-core/src/cursors.rs:51
+msgid "Resize Top Left"
+msgstr "Redimensionner en haut à gauche"
+
+#: crates/pictogram-core/src/cursors.rs:52
+msgid "Resize Bottom Right"
+msgstr "Redimensionner en bas à droite"
+
+#: crates/pictogram-core/src/cursors.rs:53
+msgid "Resize Bottom Left"
+msgstr "Redimensionner en bas à gauche"
+
+#: crates/pictogram-core/src/cursors.rs:54
+msgid "Resize Sideways"
+msgstr "Redimensionner horizontalement"
+
+#: crates/pictogram-core/src/cursors.rs:55
+msgid "Resize Up and Down"
+msgstr "Redimensionner verticalement"
+
+#: crates/pictogram-core/src/cursors.rs:56
+msgid "Resize Diagonally"
+msgstr "Redimensionner en diagonale"
+
+#: crates/pictogram-core/src/cursors.rs:57
+msgid "Resize Diagonally Back"
+msgstr "Redimensionner en diagonale inverse"
+
+#: crates/pictogram-core/src/cursors.rs:58
+msgid "Pencil"
+msgstr "Crayon"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/cursors.rs:212
+msgid "can’t be read: {0}"
+msgstr "ne peut pas être lu : {0}"
+
+#: crates/pictogram-core/src/cursors.rs:213
+msgid "lists no pictures"
+msgstr "ne liste aucune image"
+
+#: crates/pictogram-core/src/cursors.rs:218
+msgid "names a picture outside its folder"
+msgstr "nomme une image hors de son dossier"
+
+#: crates/pictogram-core/src/cursors.rs:223
+msgid "has no size"
+msgstr "n’a pas de taille"
+
+#: crates/pictogram-core/src/cursors.rs:233
+msgid "it needs at least one picture"
+msgstr "il faut au moins une image"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/cursors.rs:280
+msgid "Replace cursor {0}"
+msgstr "Remplacer le curseur {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/cursors.rs:280
+msgid "Add cursor {0}"
+msgstr "Ajouter le curseur {0}"
+
+#: crates/pictogram-core/src/cursors.rs:286
+msgid "it needs between 1 and 1,000 frames"
+msgstr "il faut entre 1 et 1000 images"
+
+#: crates/pictogram-core/src/cursors.rs:289
+msgid "its size or hotspot is impossible"
+msgstr "sa taille ou son point actif est impossible"
+
+#: crates/pictogram-core/src/cursors.rs:293
+msgid "its pictures have to be SVGs"
+msgstr "ses images doivent être des SVG"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/cursors.rs:355
+msgid "Move hotspot of {0}"
+msgstr "Déplacer le point actif de {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/cursors.rs:371
+msgid "Add cursor name {0}"
+msgstr "Ajouter le nom de curseur {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/cursors.rs:394
+msgid "Remove cursor name {0}"
+msgstr "Retirer le nom de curseur {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:43
+msgid "{0} is not an icon pack: no index.theme was found"
+msgstr "{0} n’est pas un pack d’icônes : aucun index.theme trouvé"
+
+#: crates/pictogram-core/src/error.rs:44
+msgid "index.theme has no [Icon Theme] section with a Directories key"
+msgstr "index.theme n’a pas de section [Icon Theme] avec une clé Directories"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:45
+msgid "there is no icon called {0}"
+msgstr "il n’y a pas d’icône nommée {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:46
+msgid "the pack already has an icon called “{0}”"
+msgstr "le pack a déjà une icône nommée « {0} »"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:47
+msgid "{0} is a drawing, not an extra name"
+msgstr "{0} est un dessin, pas un nom supplémentaire"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:48
+msgid "“{0}” can’t be used as an icon name"
+msgstr "« {0} » ne peut pas servir de nom d’icône"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:49
+msgid "the pack has no accent called {0}"
+msgstr "le pack n’a pas d’accentuation nommée {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:50
+msgid "pictogram.toml can’t be read: {0}"
+msgstr "pictogram.toml ne peut pas être lu : {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:51
+msgid "this pack keeps no accent versions of {0}"
+msgstr "ce pack ne garde pas de versions d’accentuation de {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:52
+msgid "not a usable SVG: {0}"
+msgstr "pas un SVG utilisable : {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:53
+msgid "the pack has no background called {0}"
+msgstr "le pack n’a pas d’arrière-plan nommé {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:54
+msgid "not a color: {0}"
+msgstr "pas une couleur : {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:55
+msgid "{0} isn’t an SVG, so an SVG can’t take its place"
+msgstr "{0} n’est pas un SVG, un SVG ne peut donc pas prendre sa place"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:56
+msgid "this pack has no place for separate dark icons in {0}"
+msgstr "ce pack n’a pas de place pour des icônes sombres séparées dans {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:57
+msgid "changed on disk since the edit, so nothing was saved: {0}"
+msgstr "modifié sur le disque depuis la modification, rien n’a donc été enregistré : {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:58
+msgid "{0} is reached through a link, so it was not written"
+msgstr "{0} est atteint par un lien, il n’a donc pas été écrit"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:59
+msgid "{0} is where the pack itself is, so nothing was written there"
+msgstr "{0} est l’emplacement du pack lui-même, rien n’y a donc été écrit"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:60
+msgid "the pack has no cursor called {0}"
+msgstr "le pack n’a pas de curseur nommé {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:61
+msgid "there is a cursor called {0} already"
+msgstr "il y a déjà un curseur nommé {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:62
+msgid "“{0}” can’t be used as a cursor name"
+msgstr "« {0} » ne peut pas servir de nom de curseur"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:63
+msgid "{0} is the cursor’s own name, not an extra one"
+msgstr "{0} est le nom propre du curseur, pas un nom supplémentaire"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:64
+msgid "not a usable cursor: {0}"
+msgstr "pas un curseur utilisable : {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:65
+msgid "the archive can’t be opened: {0}"
+msgstr "l’archive ne peut pas être ouverte : {0}"
+
+#: crates/pictogram-core/src/error.rs:66
+msgid "the archive is too large to be an icon pack"
+msgstr "l’archive est trop grande pour être un pack d’icônes"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:67
+msgid "there is no icon pack in {0}"
+msgstr "il n’y a pas de pack d’icônes dans {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:68
+msgid "“{0}” can’t be used as a pack name"
+msgstr "« {0} » ne peut pas servir de nom de pack"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/error.rs:69
+msgid "{0} already exists and is not empty"
+msgstr "{0} existe déjà et n’est pas vide"
+
+#. the mark between groups of three digits, as in 2,469 (a
+#: crates/pictogram-core/src/i18n.rs:49
+msgid "digit-group-separator"
+msgstr " "
+
+#: crates/pictogram-core/src/library.rs:74
+msgid "it has no size, or isn’t an SVG"
+msgstr "il n’a pas de taille, ou n’est pas un SVG"
+
+#: crates/pictogram-core/src/library.rs:88
+msgid "it can’t be read back"
+msgstr "il ne peut pas être relu"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/pack.rs:272
+msgid "Replace {0}"
+msgstr "Remplacer {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/pack.rs:423
+msgid "Build {0}"
+msgstr "Construire {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/pack.rs:487
+msgid "Change accent of {0}"
+msgstr "Changer l’accentuation de {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/pack.rs:563
+msgid "Mark {0} in {1}"
+msgstr "Marquer {0} dans {1}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/pack.rs:564
+msgid "Unmark shapes in {0}"
+msgstr "Démarquer des formes dans {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/pack.rs:611
+msgid "Mark {0} in {1} icon"
+msgid_plural "Mark {0} in {1} icons"
+msgstr[0] "Marquer {0} dans {1} icône"
+msgstr[1] "Marquer {0} dans {1} icônes"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/pack.rs:612
+msgid "Unmark shapes in {0} icon"
+msgid_plural "Unmark shapes in {0} icons"
+msgstr[0] "Démarquer des formes dans {0} icône"
+msgstr[1] "Démarquer des formes dans {0} icônes"
+
+#: crates/pictogram-core/src/pack.rs:663
+msgid "Follow color scheme"
+msgstr "Suivre le jeu de couleurs"
+
+#: crates/pictogram-core/src/pack.rs:663
+msgid "Stop following color scheme"
+msgstr "Ne plus suivre le jeu de couleurs"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/pack.rs:693
+msgid "Add {0}"
+msgstr "Ajouter {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/pack.rs:717
+msgid "Add name {0}"
+msgstr "Ajouter le nom {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/pack.rs:727
+msgid "Remove name {0}"
+msgstr "Retirer le nom {0}"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/pack.rs:756
+msgid "Split off {0}"
+msgstr "Séparer {0}"
+
+#: crates/pictogram-core/src/pack.rs:992
+msgid "it isn't UTF-8 text"
+msgstr "ce n’est pas du texte UTF-8"
+
+#: crates/pictogram-core/src/scheme.rs:102
+msgid "Backdrop"
+msgstr "Fond"
+
+#: crates/pictogram-core/src/scheme.rs:105
+msgid "Highlight"
+msgstr "Surbrillance"
+
+#: crates/pictogram-core/src/scheme.rs:106
+msgid "Text on Accent"
+msgstr "Texte sur accentuation"
+
+#: crates/pictogram-core/src/scheme.rs:107
+msgid "Positive"
+msgstr "Positif"
+
+#: crates/pictogram-core/src/scheme.rs:108
+msgid "Neutral"
+msgstr "Neutre"
+
+#: crates/pictogram-core/src/scheme.rs:109
+msgid "Negative"
+msgstr "Négatif"
+
+#: crates/pictogram-core/src/scheme.rs:110
+msgid "Active Text"
+msgstr "Texte actif"
+
+#: crates/pictogram-core/src/scheme.rs:111
+msgid "Complement"
+msgstr "Complément"
+
+#: crates/pictogram-core/src/scheme.rs:112
+msgid "Contrast"
+msgstr "Contraste"
+
+#: crates/pictogram-core/src/scheme.rs:113
+msgid "Button Text"
+msgstr "Texte de bouton"
+
+#: crates/pictogram-core/src/scheme.rs:114
+msgid "Button Background"
+msgstr "Fond de bouton"
+
+#: crates/pictogram-core/src/scheme.rs:115
+msgid "View Text"
+msgstr "Texte de vue"
+
+#: crates/pictogram-core/src/scheme.rs:116
+msgid "View Background"
+msgstr "Fond de vue"
+
+#: crates/pictogram-core/src/scheme.rs:308
+msgid "No shape is marked, so it keeps its own colors"
+msgstr "Aucune forme n’est marquée, elle garde donc ses propres couleurs"
+
+#: crates/pictogram-core/src/scheme.rs:309
+msgid "Shapes are marked, but the style sheet that gives them their colors is missing"
+msgstr "Des formes sont marquées, mais la feuille de style qui leur donne leurs couleurs manque"
+
+#: crates/pictogram-core/src/scheme.rs:310
+msgid "The color sheet holds other rules, which a desktop throws away when it recolors"
+msgstr "La feuille de couleurs contient d’autres règles, qu’un bureau abandonne en recolorant"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/scheme.rs:311
+msgid "{0} is used but the color sheet has no color for it"
+msgstr "{0} est utilisé mais la feuille de couleurs n’a pas de couleur pour lui"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/scheme.rs:312
+msgid "Colors that won’t change: {0}"
+msgstr "Couleurs qui ne changeront pas : {0}"
+
+#: crates/pictogram-core/src/scheme.rs:326
+msgid "it isn’t text"
+msgstr "ce n’est pas du texte"
+
+#. {0}, {1} and so on are filled in by Pictogram. Keep them, in any order.
+#: crates/pictogram-core/src/scheme.rs:630 crates/pictogram-core/src/scheme.rs:884
+msgid "it has no shape {0}"
+msgstr "il n’a pas de forme {0}"
+
+#: crates/pictogram-core/src/xcursor.rs:39
+msgid "it isn't an Xcursor file"
+msgstr "ce n’est pas un fichier Xcursor"
+
+#: crates/pictogram-core/src/xcursor.rs:41 crates/pictogram-core/src/xcursor.rs:42
+msgid "it is cut short"
+msgstr "il est tronqué"
+
+#: crates/pictogram-core/src/xcursor.rs:46
+msgid "its table is cut short"
+msgstr "sa table est tronquée"
+
+#: crates/pictogram-core/src/xcursor.rs:51 crates/pictogram-core/src/xcursor.rs:60
+msgid "an image is cut short"
+msgstr "une image est tronquée"
+
+#: crates/pictogram-core/src/xcursor.rs:53
+msgid "its table points to the wrong place"
+msgstr "sa table pointe au mauvais endroit"
+
+#: crates/pictogram-core/src/xcursor.rs:57
+msgid "an image has an impossible size"
+msgstr "une image a une taille impossible"
+
+#: crates/pictogram-core/src/xcursor.rs:72
+msgid "it holds no pictures"
+msgstr "il ne contient aucune image"
+
+#: crates/pictogram-app/src/shortcuts.ui:9 crates/pictogram-app/src/window.ui:183
+msgid "Pack"
+msgstr "Pack"
+
+#: crates/pictogram-app/src/shortcuts.ui:14
+msgid "Export"
+msgstr "Exporter"
+
+#: crates/pictogram-app/src/shortcuts.ui:15
+msgid "Reload"
+msgstr "Recharger"
+
+#: crates/pictogram-app/src/shortcuts.ui:16
+msgid "Quit"
+msgstr "Quitter"
+
+#: crates/pictogram-app/src/shortcuts.ui:22
+msgid "Search"
+msgstr "Rechercher"
+
+#: crates/pictogram-app/src/shortcuts.ui:25
+msgid "Replace Icon"
+msgstr "Remplacer l’icône"
+
+#: crates/pictogram-app/src/shortcuts.ui:26
+msgid "Edit Icon"
+msgstr "Modifier l’icône"
+
+#. The letter after _ is the keyboard shortcut.
+#: crates/pictogram-app/src/window.ui:7
+msgid "_New Pack…"
+msgstr "_Nouveau pack…"
+
+#. The letter after _ is the keyboard shortcut.
+#: crates/pictogram-app/src/window.ui:8
+msgid "_Open Folder…"
+msgstr "_Ouvrir un dossier…"
+
+#. The letter after _ is the keyboard shortcut.
+#: crates/pictogram-app/src/window.ui:9
+msgid "Open _Archive…"
+msgstr "Ouvrir une _archive…"
+
+#. The letter after _ is the keyboard shortcut.
+#: crates/pictogram-app/src/window.ui:10
+msgid "_Export Pack…"
+msgstr "_Exporter le pack…"
+
+#. The letter after _ is the keyboard shortcut.
+#: crates/pictogram-app/src/window.ui:11
+msgid "Icons Follow _Color Scheme"
+msgstr "Icônes selon le jeu de _couleurs"
+
+#. The letter after _ is the keyboard shortcut.
+#: crates/pictogram-app/src/window.ui:12
+msgid "_Reload Pack"
+msgstr "_Recharger le pack"
+
+#. The letter after _ is the keyboard shortcut.
+#: crates/pictogram-app/src/window.ui:13
+msgid "_Close Pack"
+msgstr "_Fermer le pack"
+
+#. The letter after _ is the keyboard shortcut.
+#: crates/pictogram-app/src/window.ui:16
+msgid "_Keyboard Shortcuts"
+msgstr "Raccourcis c_lavier"
+
+#. The letter after _ is the keyboard shortcut.
+#: crates/pictogram-app/src/window.ui:17
+msgid "_About Pictogram"
+msgstr "À _propos de Pictogram"
+
+#: crates/pictogram-app/src/window.ui:61 crates/pictogram-app/src/window.ui:200
+msgid "Main Menu"
+msgstr "Menu principal"
+
+#: crates/pictogram-app/src/window.ui:98
+msgid "Edit an icon pack or make your own"
+msgstr "Modifiez un pack d’icônes ou créez le vôtre"
+
+#: crates/pictogram-app/src/window.ui:105
+msgid "Recent"
+msgstr "Récents"
+
+#: crates/pictogram-app/src/window.ui:111
+msgid "Start"
+msgstr "Commencer"
+
+#: crates/pictogram-app/src/window.ui:114
+msgid "Open Folder…"
+msgstr "Ouvrir un dossier…"
+
+#: crates/pictogram-app/src/window.ui:115
+msgid "A pack’s source repo or a theme folder"
+msgstr "Le dépôt source d’un pack ou un dossier de thème"
+
+#: crates/pictogram-app/src/window.ui:124
+msgid "Open Archive…"
+msgstr "Ouvrir une archive…"
+
+#: crates/pictogram-app/src/window.ui:125
+msgid "Unpacks a downloaded .tar.gz, .tar.xz or .zip pack"
+msgstr "Décompresse un pack téléchargé .tar.gz, .tar.xz ou .zip"
+
+#: crates/pictogram-app/src/window.ui:134
+msgid "New Pack…"
+msgstr "Nouveau pack…"
+
+#: crates/pictogram-app/src/window.ui:135
+msgid "Starts empty, with light, dark and accent colors"
+msgstr "Commence vide, avec des couleurs claires, sombres et d’accentuation"
+
+#: crates/pictogram-app/src/window.ui:254
+msgid "Icon Details"
+msgstr "Détails de l’icône"
+
+#: crates/pictogram-app/src/window.ui:261
+msgid "Save Changes to the Pack"
+msgstr "Enregistrer les modifications dans le pack"
+
+#: crates/pictogram-app/src/window.ui:309
+msgid "Both"
+msgstr "Les deux"
+
+#: crates/pictogram-app/src/window.ui:318
+msgid "Accent of Icons That Follow the Color Scheme"
+
+msgstr "Accentuation des icônes qui suivent le jeu de couleurs"

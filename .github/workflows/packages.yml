@@ -28,6 +28,7 @@ on:
       - 'Cargo.lock'
       - '**/Cargo.toml'
       - 'install.sh'
+      - 'po/**'
       - 'data/**'
 
 permissions:
@@ -184,7 +185,7 @@ jobs:
     steps:
       - name: Install build dependencies
         run: |
-          pacman -Syu --noconfirm --needed base-devel git cargo wget patchelf strace xorg-server-xvfb \
+          pacman -Syu --noconfirm --needed base-devel git cargo gettext wget patchelf strace xorg-server-xvfb \
             gtk4 libadwaita libxml2 librsvg hicolor-icon-theme
       - uses: actions/checkout@v7
       - name: Build the AppImage (glibc bundled, see packaging/appimage/build.sh)

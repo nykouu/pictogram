@@ -4,6 +4,7 @@
 //! to be taken into the pack as an ordinary change, so it can be undone and
 //! nothing reaches the pack's folder before the user saves.
 
+use pictogram_core::tr;
 use std::{
     cell::RefCell,
     collections::HashMap,
@@ -137,7 +138,7 @@ impl Opener {
     pub fn name(&self) -> String {
         match self {
             Self::App(app) => app.name().to_string(),
-            Self::Desktop { .. } => "your SVG editor".to_owned(),
+            Self::Desktop { .. } => tr("your SVG editor").to_owned(),
         }
     }
 

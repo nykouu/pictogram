@@ -1,5 +1,6 @@
 //! Cursors: what the grid shows of them, and the widget that draws one.
 
+use pictogram_core::{tr, trn};
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
@@ -69,7 +70,7 @@ pub fn build(pack: &Pack, old: &[CursorEntry]) -> Vec<CursorEntry> {
                 Err(e) => (None, Some(e.to_string())),
             },
         };
-        let title = standard(&all).map_or_else(|| cursor.name.clone(), |(_, title, _)| title.to_owned());
+        let title = standard(&all).map_or_else(|| cursor.name.clone(), |(_, title, _)| tr(title).to_owned());
         entries.push(CursorEntry {
             search: format!("{} {}", title.to_lowercase(), all.join(" ").to_lowercase()),
             name: cursor.name.clone(),
@@ -88,6 +89,7 @@ pub fn build(pack: &Pack, old: &[CursorEntry]) -> Vec<CursorEntry> {
         if has(name) || others.iter().any(|o| has(o)) {
             continue;
         }
+        let title = tr(title);
         entries.push(CursorEntry {
             search: format!("{} {name} {}", title.to_lowercase(), others.join(" ")),
             name: name.to_owned(),
@@ -573,18 +575,14 @@ impl CursorTile {
         imp.title.set_label(&entry.title);
         imp.title.set_tooltip_text(Some(&entry.title));
         imp.subtitle.set_label(&match (entry.in_pack, entry.problem.is_some(), entry.drawing.as_ref().map_or(0, |d| d.frames.len())) {
-            (false, _, _) => "Not in pack".to_owned(),
-            (_, true, _) => "Can’t be read".to_owned(),
-            (_, _, n) if n > 1 => format!("{} · {n} frames", names(entry.names())),
+            (false, _, _) => tr("Not in pack").to_owned(),
+            (_, true, _) => tr("Can’t be read").to_owned(),
+            (_, _, n) if n > 1 => format!("{} · {}", names(entry.names()), trn("{0} frame", "{0} frames", n as u64, &[&n])),
             _ => names(entry.names()),
         });
     }
 }
 
 fn names(n: usize) -> String {
-    if n == 1 {
-        "1 name".to_owned()
-    } else {
-        format!("{n} names")
-    }
+    trn("{0} name", "{0} names", n as u64, &[&n])
 }

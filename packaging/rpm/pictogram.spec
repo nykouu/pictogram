@@ -20,6 +20,7 @@ BuildRequires:  pkgconfig(libadwaita-1) >= 1.5
 BuildRequires:  pkgconfig(libxml-2.0)
 BuildRequires:  pkgconfig(pangocairo)
 BuildRequires:  desktop-file-utils
+BuildRequires:  gettext
 
 Requires:       hicolor-icon-theme
 
@@ -48,13 +49,14 @@ cargo build --release --locked --offline
 
 %install
 ./install.sh --prefix %{_prefix} --destdir %{buildroot}
+%find_lang %{name}
 
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.nykouu.Pictogram.desktop
 %{buildroot}%{_bindir}/pictogram-gtk --version
 %{buildroot}%{_bindir}/pictogram --version
 
-%files
+%files -f %{name}.lang
 %license LICENSE
 %doc README.md
 %{_bindir}/pictogram-gtk

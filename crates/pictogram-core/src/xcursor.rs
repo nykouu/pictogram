@@ -36,28 +36,28 @@ pub(crate) fn read(data: &[u8]) -> Result<Vec<Image>> {
     let bad = |what: &str| Error::BadCursor(what.to_owned());
     let word = |at: usize| data.get(at..at + 4).map(|b| u32::from_le_bytes(b.try_into().expect("four bytes")));
     if data.get(..4) != Some(MAGIC) {
-        return Err(bad("it isn't an Xcursor file"));
+        return Err(bad(crate::tr("it isn't an Xcursor file")));
     }
-    let header = word(4).ok_or_else(|| bad("it is cut short"))? as usize;
-    let count = word(12).ok_or_else(|| bad("it is cut short"))? as usize;
+    let header = word(4).ok_or_else(|| bad(crate::tr("it is cut short")))? as usize;
+    let count = word(12).ok_or_else(|| bad(crate::tr("it is cut short")))? as usize;
     let mut images = Vec::new();
     for i in 0..count.min(data.len() / 12) {
         let entry = header + i * 12;
-        let (Some(kind), Some(position)) = (word(entry), word(entry + 8)) else { return Err(bad("its table is cut short")) };
+        let (Some(kind), Some(position)) = (word(entry), word(entry + 8)) else { return Err(bad(crate::tr("its table is cut short"))) };
         if kind != IMAGE {
             continue;
         }
         let at = position as usize;
-        let field = |n: usize| word(at + 4 * n).ok_or_else(|| bad("an image is cut short"));
+        let field = |n: usize| word(at + 4 * n).ok_or_else(|| bad(crate::tr("an image is cut short")));
         if field(1)? != IMAGE {
-            return Err(bad("its table points to the wrong place"));
+            return Err(bad(crate::tr("its table points to the wrong place")));
         }
         let (size, width, height) = (field(2)?, field(4)?, field(5)?);
         if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
-            return Err(bad("an image has an impossible size"));
+            return Err(bad(crate::tr("an image has an impossible size")));
         }
         let start = at + field(0)? as usize;
-        let bytes = data.get(start..start + width as usize * height as usize * 4).ok_or_else(|| bad("an image is cut short"))?;
+        let bytes = data.get(start..start + width as usize * height as usize * 4).ok_or_else(|| bad(crate::tr("an image is cut short")))?;
         let mut rgba = Vec::with_capacity(bytes.len());
         for px in bytes.as_chunks::<4>().0 {
             // Stored as premultiplied ARGB in a little-endian word: B, G, R, A.
@@ -69,7 +69,7 @@ pub(crate) fn read(data: &[u8]) -> Result<Vec<Image>> {
         images.push(Image { size, width, height, hotspot: (x.min(width - 1), y.min(height - 1)), delay, rgba });
     }
     if images.is_empty() {
-        return Err(bad("it holds no pictures"));
+        return Err(bad(crate::tr("it holds no pictures")));
     }
     Ok(images)
 }

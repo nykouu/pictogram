@@ -1,5 +1,6 @@
 //! Turning the pack into themes that a desktop can use.
 
+use pictogram_core::{n_, tr, trf, trn};
 use std::{
     path::{Path, PathBuf},
     rc::Rc,
@@ -11,9 +12,9 @@ use gtk::{gio, glib};
 use pictogram_core::{find_accent, installed_at, ExportOptions, ExportReport, Pack};
 
 const PLACES: [(&str, &str); 3] = [
-    ("Install for Me", "Adds it to the icon themes in your home folder"),
-    ("Theme Folders", "Writes the themes into a folder you choose"),
-    ("Archive", "Packs the themes into one .tar.gz file to share"),
+    (n_("Install for Me"), n_("Adds it to the icon themes in your home folder")),
+    (n_("Theme Folders"), n_("Writes the themes into a folder you choose")),
+    (n_("Archive"), n_("Packs the themes into one .tar.gz file to share")),
 ];
 
 struct State {
@@ -65,12 +66,12 @@ impl State {
     }
 
     fn update(&self) {
-        let (title, text) = PLACES[(self.place.selected() as usize).min(2)];
-        self.place.set_subtitle(text);
-        self.start.set_label(match title {
-            "Install for Me" => "Install",
-            "Archive" => "Save Archive…",
-            _ => "Choose Folder…",
+        let place = (self.place.selected() as usize).min(2);
+        self.place.set_subtitle(tr(PLACES[place].1));
+        self.start.set_label(match place {
+            0 => tr("Install"),
+            2 => tr("Save Archive…"),
+            _ => tr("Choose Folder…"),
         });
         let name = self.name();
         self.start.set_sensitive(!name.is_empty());
@@ -78,16 +79,20 @@ impl State {
         let dark = self.pack.layout().layers.iter().any(|l| l.role == pictogram_core::Role::Dark);
         self.note.set_visible(!name.is_empty());
         let mut note = match (self.every_color(), dark) {
-            (true, true) => format!("Makes {} themes, from {name}-{} on, each with a -dark version", self.accents.len() * 2, self.accents[0]),
-            (true, false) => format!("Makes {} themes, from {name}-{} on", self.accents.len(), self.accents[0]),
-            (false, true) => format!("Makes two themes, {name} and {name}-dark. Choose the one that suits your desktop’s style"),
-            (false, false) => format!("Makes one theme, {name}"),
+            (true, true) => {
+                trf("Makes {0} themes, from {1} on, each with a -dark version", &[&(self.accents.len() * 2), &format!("{name}-{}", self.accents[0])])
+            }
+            (true, false) => trf("Makes {0} themes, from {1} on", &[&self.accents.len(), &format!("{name}-{}", self.accents[0])]),
+            (false, true) => trf("Makes two themes, {0} and {1}. Choose the one that suits your desktop’s style", &[&name, &format!("{name}-dark")]),
+            (false, false) => trf("Makes one theme, {0}", &[&name]),
         };
         if self.has_cursors && self.cursors.is_active() {
             let first = if self.every_color() { format!("{name}-{}", self.accents[0]) } else { name.clone() };
-            note.push_str(&format!(". The cursors also go in {first}-cursors, to pick on their own"));
+            note.push_str(". ");
+            note.push_str(&trf("The cursors also go in {0}, to pick on their own", &[&format!("{first}-cursors")]));
         } else if self.has_cursors {
-            note.push_str(". The cursors come with the icons");
+            note.push_str(". ");
+            note.push_str(tr("The cursors come with the icons"));
         }
         self.note.set_label(&note);
     }
@@ -107,12 +112,12 @@ impl State {
         match self.place.selected() {
             0 => Some(theme_folder()),
             1 => {
-                let dialog = gtk::FileDialog::builder().title("Export Into Folder").modal(true).build();
+                let dialog = gtk::FileDialog::builder().title(tr("Export Into Folder")).modal(true).build();
                 dialog.select_folder_future(Some(parent)).await.ok()?.path()
             }
             _ => {
                 let name = format!("{}.tar.gz", self.name());
-                let dialog = gtk::FileDialog::builder().title("Save Archive").initial_name(name).modal(true).build();
+                let dialog = gtk::FileDialog::builder().title(tr("Save Archive")).initial_name(name).modal(true).build();
                 let path = dialog.save_future(Some(parent)).await.ok()?.path()?;
                 // Only the very file that was picked can be written from a sandbox.
                 if sandbox::is_shared(&path) {
@@ -137,18 +142,22 @@ impl State {
             _ => true,
         });
         if over_itself {
-            self.say("That would write over the pack you have open. Choose another folder or name");
+            self.say(tr("That would write over the pack you have open. Choose another folder or name"));
             return false;
         }
         let heading = match there.len() {
-            1 => format!("Replace “{}”?", file_name(first)),
-            n => format!("Replace {n} Themes?"),
+            1 => trf("Replace “{0}”?", &[&file_name(first)]),
+            n => trn("Replace {0} Theme?", "Replace {0} Themes?", n as u64, &[&n]),
         };
         let list: Vec<_> = there.iter().take(6).map(|p| file_name(p)).collect();
-        let more = if there.len() > 6 { format!(" and {} more", there.len() - 6) } else { String::new() };
-        let body = format!("{}{more} in {} will be deleted and written anew", list.join(", "), short_path(dest));
+        let names = if there.len() > 6 {
+            trn("{0} and {1} more", "{0} and {1} more", (there.len() - 6) as u64, &[&list.join(", "), &(there.len() - 6)])
+        } else {
+            list.join(", ")
+        };
+        let body = trf("{0} in {1} will be deleted and written anew", &[&names, &short_path(dest)]);
         let dialog = adw::AlertDialog::new(Some(&heading), Some(&body));
-        dialog.add_responses(&[("cancel", "Cancel"), ("replace", "Replace")]);
+        dialog.add_responses(&[("cancel", tr("Cancel")), ("replace", tr("Replace"))]);
         dialog.set_response_appearance("replace", adw::ResponseAppearance::Destructive);
         dialog.set_close_response("cancel");
         dialog.choose_future(self.dialog.upgrade().as_ref()).await == "replace"
@@ -188,19 +197,19 @@ impl State {
         .await;
         match result {
             Ok(Ok(report)) => {
-                let what = if installs { format!("{} installed", names_of(&names)) } else { format!("Exported to {}", short_path(&dest)) };
+                let what = if installs { trf("{0} installed", &[&names_of(&names)]) } else { trf("Exported to {0}", &[&short_path(&dest)]) };
                 let missed = match report.not_live.len() {
                     0 => String::new(),
-                    1 => format!(". {} keeps its color on KDE", report.not_live[0].name()),
-                    n => format!(". {n} folders keep their color on KDE"),
+                    1 => format!(". {}", trf("{0} keeps its color on KDE", &[&report.not_live[0].name()])),
+                    n => format!(". {}", trn("{0} folder keeps its color on KDE", "{0} folders keep their color on KDE", n as u64, &[&n])),
                 };
                 if let Some(dialog) = self.dialog.upgrade() {
                     dialog.force_close();
                 }
                 done(&format!("{what}{missed}"));
             }
-            Ok(Err(error)) => self.say(&format!("Couldn’t export: {error}")),
-            Err(_) => self.say("Something went wrong while exporting"),
+            Ok(Err(error)) => self.say(&trf("Couldn’t export: {0}", &[&error])),
+            Err(_) => self.say(tr("Something went wrong while exporting")),
         }
     }
 }
@@ -208,7 +217,7 @@ impl State {
 fn names_of(names: &[String]) -> String {
     match names {
         [one] => one.clone(),
-        _ => format!("{} colors", names.len()),
+        _ => trn("{0} color", "{0} colors", names.len() as u64, &[&names.len()]),
     }
 }
 
@@ -242,33 +251,35 @@ pub fn show(parent: &impl IsA<gtk::Widget>, pack: Pack, done: impl Fn(&str) + 's
     let accents = pack.layout().accents.clone();
     let mut colors: Vec<String> = accents.iter().map(|a| capital(a)).collect();
     if colors.len() > 1 {
-        colors.push("Every Color".to_owned());
+        colors.push(tr("Every Color").to_owned());
     }
     let colors: Vec<&str> = colors.iter().map(String::as_str).collect();
     let usual = pack.browse_variant().accent.and_then(|a| accents.iter().position(|b| *b == a)).unwrap_or(0);
 
-    let name = adw::EntryRow::builder().title("Theme Name").text(pack.index().name()).build();
+    let name = adw::EntryRow::builder().title(tr("Theme Name")).text(pack.index().name()).build();
     let name_group = adw::PreferencesGroup::new();
     name_group.add(&name);
-    let color = adw::ComboRow::builder().title("Folder Color").model(&gtk::StringList::new(&colors)).selected(usual as u32).build();
-    let apps = adw::SwitchRow::builder().title("Color App Icons Too").subtitle("For the app icons that have a version in each color").build();
+    let color = adw::ComboRow::builder().title(tr("Folder Color")).model(&gtk::StringList::new(&colors)).selected(usual as u32).build();
+    let apps = adw::SwitchRow::builder().title(tr("Color App Icons Too")).subtitle(tr("For the app icons that have a version in each color")).build();
     let on_plasma = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.split(':').any(|d| d.eq_ignore_ascii_case("KDE")));
     let live = adw::SwitchRow::builder()
-        .title("Follow Plasma’s Accent Color")
-        .subtitle("Folders change with the accent on KDE. Elsewhere they keep the color above, but lighter shades can look paler")
+        .title(tr("Follow Plasma’s Accent Color"))
+        .subtitle(tr("Folders change with the accent on KDE. Elsewhere they keep the color above, but lighter shades can look paler"))
         .active(on_plasma)
         .build();
-    let color_group = adw::PreferencesGroup::builder().title("Color").visible(!accents.is_empty()).build();
+    let color_group = adw::PreferencesGroup::builder().title(tr("Color")).visible(!accents.is_empty()).build();
     color_group.add(&color);
     color_group.add(&apps);
     color_group.add(&live);
     live.set_visible(accents.iter().any(|a| find_accent(a).is_some()));
     let has_cursors = !pack.cursors().is_empty();
-    let cursors =
-        adw::SwitchRow::builder().title("Also as a Cursor Theme").subtitle("A theme of only the cursors, for choosing them apart from the icons").build();
-    let cursor_group = adw::PreferencesGroup::builder().title("Cursors").visible(has_cursors).build();
+    let cursors = adw::SwitchRow::builder()
+        .title(tr("Also as a Cursor Theme"))
+        .subtitle(tr("A theme of only the cursors, for choosing them apart from the icons"))
+        .build();
+    let cursor_group = adw::PreferencesGroup::builder().title(tr("Cursors")).visible(has_cursors).build();
     cursor_group.add(&cursors);
-    let place = adw::ComboRow::builder().title("Export As").model(&gtk::StringList::new(&PLACES.map(|(t, _)| t))).build();
+    let place = adw::ComboRow::builder().title(tr("Export As")).model(&gtk::StringList::new(&PLACES.map(|(t, _)| tr(t)))).build();
     let place_group = adw::PreferencesGroup::new();
     place_group.add(&place);
     let note = gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["dim-label", "caption"]).build();
@@ -281,26 +292,26 @@ pub fn show(parent: &impl IsA<gtk::Widget>, pack: Pack, done: impl Fn(&str) + 's
     page.append(&cursor_group);
     page.append(&place_group);
     if pack.is_changed() {
-        let unsaved = "Changes that aren’t saved yet are included";
+        let unsaved = tr("Changes that aren’t saved yet are included");
         page.append(&gtk::Label::builder().label(unsaved).wrap(true).xalign(0.0).css_classes(["caption"]).build());
     }
     page.append(&note);
     let choices = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&page).build();
     let working = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).valign(gtk::Align::Center).build();
     working.append(&gtk::Spinner::builder().spinning(true).width_request(48).height_request(48).halign(gtk::Align::Center).build());
-    working.append(&gtk::Label::builder().label("Exporting…").css_classes(["title-4"]).build());
+    working.append(&gtk::Label::builder().label(tr("Exporting…")).css_classes(["title-4"]).build());
     let pages = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
     pages.add_named(&choices, Some("choices"));
     pages.add_named(&working, Some("working"));
 
-    let cancel = gtk::Button::with_label("Cancel");
+    let cancel = gtk::Button::with_label(tr("Cancel"));
     let start = gtk::Button::builder().css_classes(["suggested-action"]).build();
     let header = adw::HeaderBar::builder().show_end_title_buttons(false).show_start_title_buttons(false).build();
     header.pack_start(&cancel);
     header.pack_end(&start);
     let view = adw::ToolbarView::builder().content(&pages).build();
     view.add_top_bar(&header);
-    let dialog = adw::Dialog::builder().title("Export Pack").content_width(480).child(&view).build();
+    let dialog = adw::Dialog::builder().title(tr("Export Pack")).content_width(480).child(&view).build();
 
     let state = Rc::new(State {
         pack,

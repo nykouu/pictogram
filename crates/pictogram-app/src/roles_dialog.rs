@@ -1,5 +1,6 @@
 //! Choosing which shapes of an icon take which of the desktop's colors.
 
+use pictogram_core::{tr, trf};
 use std::{
     cell::{Cell, RefCell},
     rc::{Rc, Weak},
@@ -78,7 +79,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject) -> Weak<State> {
 
     let mut styles = Vec::new();
     let small_row = gtk::Box::builder().spacing(8).homogeneous(true).build();
-    for title in ["Light Style", "Dark Style", "As Saved"] {
+    for title in [tr("Light Style"), tr("Dark Style"), tr("As Saved")] {
         let picture = gtk::Image::builder().pixel_size(SMALL).halign(gtk::Align::Center).margin_top(8).margin_bottom(8).build();
         let frame = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["roles-small"]).build();
         frame.append(&picture);
@@ -103,8 +104,8 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject) -> Weak<State> {
         item.set_action_and_target_value(Some("roles.mark"), Some(&role.name().to_variant()));
         more_menu.append_item(&item);
     }
-    let more = gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text("More Colors").menu_model(&more_menu).build();
-    let unmark = gtk::Button::builder().label("Unmark").tooltip_text("Keep its own color").build();
+    let more = gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text(tr("More Colors")).menu_model(&more_menu).build();
+    let unmark = gtk::Button::builder().label(tr("Unmark")).tooltip_text(tr("Keep its own color")).build();
     let role_row = gtk::Box::builder().spacing(6).build();
     let linked = gtk::Box::builder().css_classes(["linked"]).hexpand(true).homogeneous(true).build();
     for (_, button) in &buttons {
@@ -114,16 +115,16 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject) -> Weak<State> {
     role_row.append(&more);
     role_row.append(&unmark);
     let others = gtk::Button::builder()
-        .label("Same in Other Icons…")
-        .tooltip_text("Give this shape, or its color, a role in many icons at once")
+        .label(tr("Same in Other Icons…"))
+        .tooltip_text(tr("Give this shape, or its color, a role in many icons at once"))
         .halign(gtk::Align::Start)
         .build();
     let shading = gtk::Switch::builder().valign(gtk::Align::Center).build();
     let shading_text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).hexpand(true).build();
-    shading_text.append(&gtk::Label::builder().label("Keep Gradient Shading").xalign(0.0).mnemonic_widget(&shading).build());
+    shading_text.append(&gtk::Label::builder().label(tr("Keep Gradient Shading")).xalign(0.0).mnemonic_widget(&shading).build());
     shading_text.append(
         &gtk::Label::builder()
-            .label("The new color keeps the gradient’s lighter and darker steps")
+            .label(tr("The new color keeps the gradient’s lighter and darker steps"))
             .xalign(0.0)
             .wrap(true)
             .css_classes(["caption", "dim-label"])
@@ -134,9 +135,9 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject) -> Weak<State> {
     shading_row.append(&shading);
     let problems = gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["caption"]).build();
     let right = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_top(12).margin_bottom(18).margin_end(18).hexpand(true).build();
-    right.append(&gtk::Label::builder().label("Shapes").xalign(0.0).css_classes(["heading"]).build());
+    right.append(&gtk::Label::builder().label(tr("Shapes")).xalign(0.0).css_classes(["heading"]).build());
     right.append(&scroller);
-    right.append(&gtk::Label::builder().label("Color for the Chosen Shape").xalign(0.0).css_classes(["heading"]).build());
+    right.append(&gtk::Label::builder().label(tr("Color for the Chosen Shape")).xalign(0.0).css_classes(["heading"]).build());
     right.append(&role_row);
     right.append(&shading_row);
     right.append(&others);
@@ -147,23 +148,23 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject) -> Weak<State> {
     body.append(&right);
 
     let header = adw::HeaderBar::new();
-    let undo = gtk::Button::builder().icon_name("edit-undo-symbolic").tooltip_text("Undo").action_name("win.undo").build();
+    let undo = gtk::Button::builder().icon_name("edit-undo-symbolic").tooltip_text(tr("Undo")).action_name("win.undo").build();
     header.pack_start(&undo);
     let sides = gtk::Box::builder().css_classes(["linked"]).visible(subject.has_dark).build();
-    let light_button = gtk::ToggleButton::builder().label("Light Drawing").active(true).build();
-    let dark_button = gtk::ToggleButton::builder().label("Dark Drawing").group(&light_button).build();
+    let light_button = gtk::ToggleButton::builder().label(tr("Light Drawing")).active(true).build();
+    let dark_button = gtk::ToggleButton::builder().label(tr("Dark Drawing")).group(&light_button).build();
     sides.append(&light_button);
     sides.append(&dark_button);
     header.set_title_widget(Some(&sides));
     let names: Vec<String> = ACCENTS.iter().map(|a| capital(a.name)).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let accents = gtk::DropDown::from_strings(&names);
-    accents.set_tooltip_text(Some("Accent"));
+    accents.set_tooltip_text(Some(tr("Accent")));
     accents.set_selected(ACCENTS.iter().position(|a| a.main == subject.accent).unwrap_or(0) as u32);
     header.pack_end(&accents);
     let view = adw::ToolbarView::builder().content(&body).build();
     view.add_top_bar(&header);
-    let dialog = adw::Dialog::builder().title(format!("Color Roles of {}", subject.title)).content_width(920).content_height(680).child(&view).build();
+    let dialog = adw::Dialog::builder().title(trf("Color Roles of {0}", &[&subject.title])).content_width(920).content_height(680).child(&view).build();
 
     let state = Rc::new(State {
         side: Cell::new(Side::Light),
@@ -397,12 +398,12 @@ impl State {
         self.shading.set_active(kept || (gradient && self.keep_shading.get()));
         self.showing.set(false);
         self.status.set_label(&match shape {
-            None => "Click a shape, or choose one in the list. Click again for its group, and again for what is under it".to_owned(),
-            Some(s) if s.is_group => format!("{}: a color goes to every shape in it, apart from see-through shades", describe(s)),
+            None => tr("Click a shape, or choose one in the list. Click again for its group, and again for what is under it").to_owned(),
+            Some(s) if s.is_group => trf("{0}: a color goes to every shape in it, apart from see-through shades", &[&describe(s)]),
             Some(s) => match s.role {
-                Some(role) if s.shading => format!("{} takes the {} color, with its gradient’s shading", describe(s), role.title().to_lowercase()),
-                Some(role) => format!("{} takes the {} color", describe(s), role.title().to_lowercase()),
-                None => format!("{} keeps its own color", describe(s)),
+                Some(role) if s.shading => trf("{0} takes the {1} color, with its gradient’s shading", &[&describe(s), &role.title()]),
+                Some(role) => trf("{0} takes the {1} color", &[&describe(s), &role.title()]),
+                None => trf("{0} keeps its own color", &[&describe(s)]),
             },
         });
         self.area.queue_draw();
@@ -437,18 +438,18 @@ impl State {
 
 fn describe(shape: &SchemeShape) -> String {
     let kind = match shape.tag.as_str() {
-        "g" | "a" | "switch" | "svg" => "Group",
-        "rect" => "Rectangle",
-        "circle" => "Circle",
-        "ellipse" => "Ellipse",
-        "polygon" | "polyline" => "Polygon",
-        "line" => "Line",
-        "use" => "Copy",
-        "text" => "Text",
-        _ => "Path",
+        "g" | "a" | "switch" | "svg" => tr("Group"),
+        "rect" => tr("Rectangle"),
+        "circle" => tr("Circle"),
+        "ellipse" => tr("Ellipse"),
+        "polygon" | "polyline" => tr("Polygon"),
+        "line" => tr("Line"),
+        "use" => tr("Copy"),
+        "text" => tr("Text"),
+        _ => tr("Path"),
     };
     match &shape.name {
-        Some(name) if !name.starts_with("path") && !name.starts_with("rect") && !name.starts_with('g') => format!("{kind} “{name}”"),
+        Some(name) if !name.starts_with("path") && !name.starts_with("rect") && !name.starts_with('g') => trf("{0} “{1}”", &[&kind, name]),
         _ => kind.to_owned(),
     }
 }

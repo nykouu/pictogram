@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<interface>
+<interface domain="pictogram">
   <requires lib="gtk" version="4.14"/>
   <requires lib="libadwaita" version="1.5"/>
   <menu id="main_menu">
     <section>
-      <item><attribute name="label">_New Pack…</attribute><attribute name="action">win.new-pack</attribute></item>
-      <item><attribute name="label">_Open Folder…</attribute><attribute name="action">win.open</attribute></item>
-      <item><attribute name="label">Open _Archive…</attribute><attribute name="action">win.open-archive</attribute></item>
-      <item><attribute name="label">_Export Pack…</attribute><attribute name="action">win.export</attribute></item>
-      <item><attribute name="label">Icons Follow _Color Scheme</attribute><attribute name="action">win.follows-color-scheme</attribute></item>
-      <item><attribute name="label">_Reload Pack</attribute><attribute name="action">win.reload</attribute></item>
-      <item><attribute name="label">_Close Pack</attribute><attribute name="action">win.close-pack</attribute></item>
+      <item><attribute name="label" translatable="yes">_New Pack…</attribute><attribute name="action">win.new-pack</attribute></item>
+      <item><attribute name="label" translatable="yes">_Open Folder…</attribute><attribute name="action">win.open</attribute></item>
+      <item><attribute name="label" translatable="yes">Open _Archive…</attribute><attribute name="action">win.open-archive</attribute></item>
+      <item><attribute name="label" translatable="yes">_Export Pack…</attribute><attribute name="action">win.export</attribute></item>
+      <item><attribute name="label" translatable="yes">Icons Follow _Color Scheme</attribute><attribute name="action">win.follows-color-scheme</attribute></item>
+      <item><attribute name="label" translatable="yes">_Reload Pack</attribute><attribute name="action">win.reload</attribute></item>
+      <item><attribute name="label" translatable="yes">_Close Pack</attribute><attribute name="action">win.close-pack</attribute></item>
     </section>
     <section>
-      <item><attribute name="label">_Keyboard Shortcuts</attribute><attribute name="action">win.show-help-overlay</attribute></item>
-      <item><attribute name="label">_About Pictogram</attribute><attribute name="action">app.about</attribute></item>
+      <item><attribute name="label" translatable="yes">_Keyboard Shortcuts</attribute><attribute name="action">win.show-help-overlay</attribute></item>
+      <item><attribute name="label" translatable="yes">_About Pictogram</attribute><attribute name="action">app.about</attribute></item>
     </section>
   </menu>
   <template class="PictogramWindow" parent="AdwApplicationWindow">
@@ -58,7 +58,7 @@
                             <property name="icon-name">open-menu-symbolic</property>
                             <property name="menu-model">main_menu</property>
                             <property name="primary">True</property>
-                            <property name="tooltip-text">Main Menu</property>
+                            <property name="tooltip-text" translatable="yes">Main Menu</property>
                           </object>
                         </child>
                       </object>
@@ -95,24 +95,24 @@
                                     </child>
                                     <child>
                                       <object class="GtkLabel">
-                                        <property name="label">Edit an icon pack or make your own</property>
+                                        <property name="label" translatable="yes">Edit an icon pack or make your own</property>
                                       </object>
                                     </child>
                                   </object>
                                 </child>
                                 <child>
                                   <object class="AdwPreferencesGroup" id="recent_group">
-                                    <property name="title">Recent</property>
+                                    <property name="title" translatable="yes">Recent</property>
                                     <property name="visible">False</property>
                                   </object>
                                 </child>
                                 <child>
                                   <object class="AdwPreferencesGroup">
-                                    <property name="title">Start</property>
+                                    <property name="title" translatable="yes">Start</property>
                                     <child>
                                       <object class="AdwActionRow">
-                                        <property name="title">Open Folder…</property>
-                                        <property name="subtitle">A pack’s source repo or a theme folder</property>
+                                        <property name="title" translatable="yes">Open Folder…</property>
+                                        <property name="subtitle" translatable="yes">A pack’s source repo or a theme folder</property>
                                         <property name="activatable">True</property>
                                         <property name="action-name">win.open</property>
                                         <child type="prefix"><object class="GtkImage"><property name="icon-name">document-open-symbolic</property></object></child>
@@ -121,8 +121,8 @@
                                     </child>
                                     <child>
                                       <object class="AdwActionRow">
-                                        <property name="title">Open Archive…</property>
-                                        <property name="subtitle">Unpacks a downloaded .tar.gz, .tar.xz or .zip pack</property>
+                                        <property name="title" translatable="yes">Open Archive…</property>
+                                        <property name="subtitle" translatable="yes">Unpacks a downloaded .tar.gz, .tar.xz or .zip pack</property>
                                         <property name="activatable">True</property>
                                         <property name="action-name">win.open-archive</property>
                                         <child type="prefix"><object class="GtkImage"><property name="icon-name">package-x-generic-symbolic</property></object></child>
@@ -131,8 +131,8 @@
                                     </child>
                                     <child>
                                       <object class="AdwActionRow">
-                                        <property name="title">New Pack…</property>
-                                        <property name="subtitle">Starts empty, with light, dark and accent colors</property>
+                                        <property name="title" translatable="yes">New Pack…</property>
+                                        <property name="subtitle" translatable="yes">Starts empty, with light, dark and accent colors</property>
                                         <property name="activatable">True</property>
                                         <property name="action-name">win.new-pack</property>
                                         <child type="prefix"><object class="GtkImage"><property name="icon-name">list-add-symbolic</property></object></child>
@@ -180,7 +180,7 @@
                     <property name="sidebar-width-fraction">0.19</property>
                     <property name="sidebar">
                       <object class="AdwNavigationPage" id="sidebar_page">
-                        <property name="title">Pack</property>
+                        <property name="title" translatable="yes">Pack</property>
                         <property name="child">
                           <object class="AdwToolbarView">
                             <child type="top">
@@ -188,7 +188,7 @@
                                 <child type="start">
                                   <object class="GtkButton">
                                     <property name="icon-name">document-open-symbolic</property>
-                                    <property name="tooltip-text">Open Folder</property>
+                                    <property name="tooltip-text" translatable="yes">Open Folder</property>
                                     <property name="action-name">win.open</property>
                                   </object>
                                 </child>
@@ -197,7 +197,7 @@
                                     <property name="icon-name">open-menu-symbolic</property>
                                     <property name="menu-model">main_menu</property>
                                     <property name="primary">True</property>
-                                    <property name="tooltip-text">Main Menu</property>
+                                    <property name="tooltip-text" translatable="yes">Main Menu</property>
                                   </object>
                                 </child>
                               </object>
@@ -219,7 +219,7 @@
                     </property>
                     <property name="content">
                       <object class="AdwNavigationPage" id="content_page">
-                        <property name="title">Icons</property>
+                        <property name="title" translatable="yes">Icons</property>
                         <property name="child">
                           <object class="AdwToolbarView">
                             <child type="top">
@@ -230,35 +230,35 @@
                                 <child type="start">
                                   <object class="GtkButton" id="undo_button">
                                     <property name="icon-name">edit-undo-symbolic</property>
-                                    <property name="tooltip-text">Undo</property>
+                                    <property name="tooltip-text" translatable="yes">Undo</property>
                                     <property name="action-name">win.undo</property>
                                   </object>
                                 </child>
                                 <child type="start">
                                   <object class="GtkButton" id="redo_button">
                                     <property name="icon-name">edit-redo-symbolic</property>
-                                    <property name="tooltip-text">Redo</property>
+                                    <property name="tooltip-text" translatable="yes">Redo</property>
                                     <property name="action-name">win.redo</property>
                                   </object>
                                 </child>
                                 <child type="start">
                                   <object class="GtkButton">
                                     <property name="icon-name">list-add-symbolic</property>
-                                    <property name="tooltip-text">New Icon</property>
+                                    <property name="tooltip-text" translatable="yes">New Icon</property>
                                     <property name="action-name">win.new-icon</property>
                                   </object>
                                 </child>
                                 <child type="end">
                                   <object class="GtkToggleButton" id="details_button">
                                     <property name="icon-name">sidebar-show-right-symbolic</property>
-                                    <property name="tooltip-text">Icon Details</property>
+                                    <property name="tooltip-text" translatable="yes">Icon Details</property>
                                     <property name="active" bind-source="details_split" bind-property="show-sidebar" bind-flags="sync-create|bidirectional"/>
                                   </object>
                                 </child>
                                 <child type="end">
                                   <object class="GtkButton">
-                                    <property name="label">Save</property>
-                                    <property name="tooltip-text">Save Changes to the Pack</property>
+                                    <property name="label" translatable="yes">Save</property>
+                                    <property name="tooltip-text" translatable="yes">Save Changes to the Pack</property>
                                     <property name="action-name">win.save</property>
                                     <style><class name="suggested-action"/></style>
                                   </object>
@@ -300,22 +300,22 @@
                                         <child>
                                           <object class="GtkSearchEntry" id="search">
                                             <property name="hexpand">True</property>
-                                            <property name="placeholder-text">Search apps and icon names</property>
+                                            <property name="placeholder-text" translatable="yes">Search apps and icon names</property>
                                             <property name="search-delay">80</property>
                                           </object>
                                         </child>
                                         <child>
                                           <object class="GtkBox" id="side_buttons">
-                                            <child><object class="GtkToggleButton" id="show_both"><property name="label">Both</property><property name="active">True</property></object></child>
-                                            <child><object class="GtkToggleButton" id="show_light"><property name="label">Light</property><property name="group">show_both</property></object></child>
-                                            <child><object class="GtkToggleButton" id="show_dark"><property name="label">Dark</property><property name="group">show_both</property></object></child>
+                                            <child><object class="GtkToggleButton" id="show_both"><property name="label" translatable="yes">Both</property><property name="active">True</property></object></child>
+                                            <child><object class="GtkToggleButton" id="show_light"><property name="label" translatable="yes">Light</property><property name="group">show_both</property></object></child>
+                                            <child><object class="GtkToggleButton" id="show_dark"><property name="label" translatable="yes">Dark</property><property name="group">show_both</property></object></child>
                                             <style><class name="linked"/></style>
                                           </object>
                                         </child>
                                         <child>
                                           <object class="GtkMenuButton" id="accent_button">
                                             <property name="icon-name">preferences-color-symbolic</property>
-                                            <property name="tooltip-text">Accent of Icons That Follow the Color Scheme</property>
+                                            <property name="tooltip-text" translatable="yes">Accent of Icons That Follow the Color Scheme</property>
                                             <property name="visible">False</property>
                                           </object>
                                         </child>

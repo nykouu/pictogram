@@ -21,41 +21,41 @@ const SIZES: [u32; 7] = [24, 30, 36, 48, 60, 72, 96];
 /// The names every desktop asks for, after the CSS cursor names, with what
 /// people see them as. Older programs use other names, which become aliases.
 pub const STANDARD_CURSORS: [(&str, &str, &[&str]); 35] = [
-    ("default", "Pointer", &["left_ptr", "arrow", "top_left_arrow"]),
-    ("pointer", "Link", &["hand", "hand2", "pointing_hand"]),
-    ("text", "Text", &["xterm", "ibeam"]),
-    ("vertical-text", "Vertical Text", &[]),
-    ("wait", "Busy", &["watch"]),
-    ("progress", "Working in Background", &["left_ptr_watch", "half-busy"]),
-    ("help", "Help", &["question_arrow", "whats_this", "left_ptr_help"]),
-    ("context-menu", "Menu", &[]),
-    ("crosshair", "Crosshair", &["cross", "tcross"]),
-    ("cell", "Cell", &["plus"]),
-    ("move", "Move", &["fleur", "size_all"]),
-    ("all-scroll", "Scroll", &[]),
-    ("grab", "Open Hand", &["openhand"]),
-    ("grabbing", "Closed Hand", &["closedhand", "dnd-move"]),
-    ("copy", "Copy", &["dnd-copy"]),
-    ("alias", "Make Link", &["dnd-link", "link"]),
-    ("no-drop", "No Drop", &["dnd-no-drop"]),
-    ("not-allowed", "Not Allowed", &["crossed_circle", "forbidden"]),
-    ("zoom-in", "Zoom In", &[]),
-    ("zoom-out", "Zoom Out", &[]),
-    ("col-resize", "Column Resize", &["split_h", "sb_h_double_arrow"]),
-    ("row-resize", "Row Resize", &["split_v", "sb_v_double_arrow"]),
-    ("n-resize", "Resize Up", &["top_side"]),
-    ("s-resize", "Resize Down", &["bottom_side"]),
-    ("e-resize", "Resize Right", &["right_side"]),
-    ("w-resize", "Resize Left", &["left_side"]),
-    ("ne-resize", "Resize Top Right", &["top_right_corner"]),
-    ("nw-resize", "Resize Top Left", &["top_left_corner"]),
-    ("se-resize", "Resize Bottom Right", &["bottom_right_corner"]),
-    ("sw-resize", "Resize Bottom Left", &["bottom_left_corner"]),
-    ("ew-resize", "Resize Sideways", &["size_hor", "h_double_arrow"]),
-    ("ns-resize", "Resize Up and Down", &["size_ver", "v_double_arrow"]),
-    ("nesw-resize", "Resize Diagonally", &["size_bdiag", "fd_double_arrow"]),
-    ("nwse-resize", "Resize Diagonally Back", &["size_fdiag", "bd_double_arrow"]),
-    ("pencil", "Pencil", &["draft"]),
+    ("default", crate::n_("Pointer"), &["left_ptr", "arrow", "top_left_arrow"]),
+    ("pointer", crate::n_("Link"), &["hand", "hand2", "pointing_hand"]),
+    ("text", crate::n_("Text"), &["xterm", "ibeam"]),
+    ("vertical-text", crate::n_("Vertical Text"), &[]),
+    ("wait", crate::n_("Busy"), &["watch"]),
+    ("progress", crate::n_("Working in Background"), &["left_ptr_watch", "half-busy"]),
+    ("help", crate::n_("Help"), &["question_arrow", "whats_this", "left_ptr_help"]),
+    ("context-menu", crate::n_("Menu"), &[]),
+    ("crosshair", crate::n_("Crosshair"), &["cross", "tcross"]),
+    ("cell", crate::n_("Cell"), &["plus"]),
+    ("move", crate::n_("Move"), &["fleur", "size_all"]),
+    ("all-scroll", crate::n_("Scroll"), &[]),
+    ("grab", crate::n_("Open Hand"), &["openhand"]),
+    ("grabbing", crate::n_("Closed Hand"), &["closedhand", "dnd-move"]),
+    ("copy", crate::n_("Copy"), &["dnd-copy"]),
+    ("alias", crate::n_("Make Link"), &["dnd-link", "link"]),
+    ("no-drop", crate::n_("No Drop"), &["dnd-no-drop"]),
+    ("not-allowed", crate::n_("Not Allowed"), &["crossed_circle", "forbidden"]),
+    ("zoom-in", crate::n_("Zoom In"), &[]),
+    ("zoom-out", crate::n_("Zoom Out"), &[]),
+    ("col-resize", crate::n_("Column Resize"), &["split_h", "sb_h_double_arrow"]),
+    ("row-resize", crate::n_("Row Resize"), &["split_v", "sb_v_double_arrow"]),
+    ("n-resize", crate::n_("Resize Up"), &["top_side"]),
+    ("s-resize", crate::n_("Resize Down"), &["bottom_side"]),
+    ("e-resize", crate::n_("Resize Right"), &["right_side"]),
+    ("w-resize", crate::n_("Resize Left"), &["left_side"]),
+    ("ne-resize", crate::n_("Resize Top Right"), &["top_right_corner"]),
+    ("nw-resize", crate::n_("Resize Top Left"), &["top_left_corner"]),
+    ("se-resize", crate::n_("Resize Bottom Right"), &["bottom_right_corner"]),
+    ("sw-resize", crate::n_("Resize Bottom Left"), &["bottom_left_corner"]),
+    ("ew-resize", crate::n_("Resize Sideways"), &["size_hor", "h_double_arrow"]),
+    ("ns-resize", crate::n_("Resize Up and Down"), &["size_ver", "v_double_arrow"]),
+    ("nesw-resize", crate::n_("Resize Diagonally"), &["size_bdiag", "fd_double_arrow"]),
+    ("nwse-resize", crate::n_("Resize Diagonally Back"), &["size_fdiag", "bd_double_arrow"]),
+    ("pencil", crate::n_("Pencil"), &["draft"]),
 ];
 
 /// A cursor and every name that shows it.
@@ -208,18 +208,19 @@ impl Pack {
     #[allow(clippy::type_complexity)]
     fn read_metadata(&self, folder: &str) -> Result<(Vec<(String, u32)>, f64, (f64, f64))> {
         let bad = |what: &str| Error::BadCursor(format!("{folder}/{METADATA} {what}"));
-        let value: serde_json::Value = serde_json::from_slice(&self.read(&format!("{folder}/{METADATA}"))?).map_err(|e| bad(&format!("can't be read: {e}")))?;
-        let list = value.as_array().filter(|l| !l.is_empty()).ok_or_else(|| bad("lists no pictures"))?;
+        let value: serde_json::Value =
+            serde_json::from_slice(&self.read(&format!("{folder}/{METADATA}"))?).map_err(|e| bad(&crate::trf("can’t be read: {0}", &[&e])))?;
+        let list = value.as_array().filter(|l| !l.is_empty()).ok_or_else(|| bad(crate::tr("lists no pictures")))?;
         let number = |f: &serde_json::Value, key| f.get(key).and_then(serde_json::Value::as_f64).filter(|n| n.is_finite());
         let mut frames = Vec::new();
         for f in list {
             let file = f.get("filename").and_then(|v| v.as_str()).filter(|n| !n.is_empty() && !n.contains('/') && !n.starts_with('.'));
-            let file = file.ok_or_else(|| bad("names a picture outside its folder"))?;
+            let file = file.ok_or_else(|| bad(crate::tr("names a picture outside its folder")))?;
             frames.push((file.to_owned(), number(f, "delay").unwrap_or(0.0).clamp(0.0, 60_000.0) as u32));
         }
         // Every frame of the cursors seen so far shares these, so the first one's count.
         let first = &list[0];
-        let nominal = number(first, "nominal_size").filter(|n| *n > 0.0).ok_or_else(|| bad("has no size"))?;
+        let nominal = number(first, "nominal_size").filter(|n| *n > 0.0).ok_or_else(|| bad(crate::tr("has no size")))?;
         let hotspot = (number(first, "hotspot_x").unwrap_or(0.0), number(first, "hotspot_y").unwrap_or(0.0));
         Ok((frames, nominal, hotspot))
     }
@@ -229,7 +230,7 @@ impl Pack {
     /// the picture and its timing; a new one is as big as its canvas and
     /// clicks at the top left. `delay` sets the time between frames.
     pub fn cursor_from_svgs(&self, name: &str, svgs: Vec<Vec<u8>>, delay: Option<u32>) -> Result<CursorDrawing> {
-        let first = svgs.first().ok_or_else(|| Error::BadCursor("it needs at least one picture".into()))?;
+        let first = svgs.first().ok_or_else(|| Error::BadCursor(crate::tr("it needs at least one picture").into()))?;
         let (w, h) = Svg::parse(first)?.size();
         let old = self.find_cursor(name).and_then(|_| self.cursor_drawing(name).ok());
         let (nominal, hotspot, old_delay) = match &old {
@@ -276,21 +277,20 @@ impl Pack {
                 }
             }
         }
-        let verb = if existing.is_some() { "Replace" } else { "Add" };
-        self.apply(format!("{verb} cursor {name}"), edits)
+        self.apply(if existing.is_some() { crate::trf("Replace cursor {0}", &[&name]) } else { crate::trf("Add cursor {0}", &[&name]) }, edits)
     }
 
     fn cursor_edits(&self, target: &str, drawing: &CursorDrawing, edits: &mut Vec<(String, Option<Content>)>) -> Result<()> {
         let bad = |what: &str| Error::BadCursor(what.to_owned());
         if drawing.frames.is_empty() || drawing.frames.len() > 1000 {
-            return Err(bad("it needs between 1 and 1,000 frames"));
+            return Err(bad(crate::tr("it needs between 1 and 1,000 frames")));
         }
         if !(drawing.nominal > 0.0 && drawing.nominal <= 1024.0) || !drawing.hotspot.0.is_finite() || !drawing.hotspot.1.is_finite() {
-            return Err(bad("its size or hotspot is impossible"));
+            return Err(bad(crate::tr("its size or hotspot is impossible")));
         }
         let svgs = drawing.frames.iter().map(|(picture, _)| match picture {
             CursorPicture::Svg(data) => Ok(data.clone()),
-            CursorPicture::Pixels { .. } => Err(bad("its pictures have to be SVGs")),
+            CursorPicture::Pixels { .. } => Err(bad(crate::tr("its pictures have to be SVGs"))),
         });
         let svgs: Vec<Arc<[u8]>> = svgs.collect::<Result<_>>()?;
         let parsed: Vec<Svg> = svgs.iter().map(|s| Svg::parse(s)).collect::<Result<_>>()?;
@@ -352,7 +352,7 @@ impl Pack {
             }
             edits.push((path, Some(Content::File(xcursor::write(&images).into()))));
         }
-        self.apply(format!("Move hotspot of {}", cursor.name), edits)
+        self.apply(crate::trf("Move hotspot of {0}", &[&cursor.name]), edits)
     }
 
     /// Makes another name show the cursor.
@@ -368,7 +368,7 @@ impl Pack {
                 edits.push((format!("{}/{new}", self.cursor_dir(kind)), Some(Content::Link(cursor.name.clone()))));
             }
         }
-        self.apply(format!("Add cursor name {new}"), edits)
+        self.apply(crate::trf("Add cursor name {0}", &[&new]), edits)
     }
 
     /// Takes away one of a cursor's extra names.
@@ -391,7 +391,7 @@ impl Pack {
                 }
             }
         }
-        self.apply(format!("Remove cursor name {alias}"), edits)
+        self.apply(crate::trf("Remove cursor name {0}", &[&alias]), edits)
     }
 }
 

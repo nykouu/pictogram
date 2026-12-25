@@ -1,5 +1,6 @@
 //! Giving the same shape, or the same color, a role in many icons at once.
 
+use pictogram_core::{tr, trf, trn};
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeSet,
@@ -76,36 +77,36 @@ fn role_at(index: u32) -> Option<ColorRole> {
 pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject) {
     let mut matchers = Vec::new();
     if let Some(m) = subject.place.clone() {
-        matchers.push(("In the same place and size".to_owned(), m));
+        matchers.push((tr("In the same place and size").to_owned(), m));
     }
     if let Some(m) = subject.shape.clone() {
-        matchers.push(("Exactly the same shape".to_owned(), m));
+        matchers.push((tr("Exactly the same shape").to_owned(), m));
     }
     if let Some(color) = subject.color.clone() {
-        matchers.push((format!("Every shape colored {color}"), Matcher::Color(color)));
+        matchers.push((trf("Every shape colored {0}", &[&color]), Matcher::Color(color)));
     }
     let names: Vec<&str> = matchers.iter().map(|(n, _)| n.as_str()).collect();
-    let how = adw::ComboRow::builder().title("Shapes").model(&gtk::StringList::new(&names)).build();
+    let how = adw::ComboRow::builder().title(tr("Shapes")).model(&gtk::StringList::new(&names)).build();
     let mut role_names: Vec<&str> = ColorRole::ALL.iter().map(|r| r.title()).collect();
-    role_names.push("Own Color (Unmark)");
-    let role = adw::ComboRow::builder().title("Color").model(&gtk::StringList::new(&role_names)).build();
+    role_names.push(tr("Own Color (Unmark)"));
+    let role = adw::ComboRow::builder().title(tr("Color")).model(&gtk::StringList::new(&role_names)).build();
     role.set_selected(subject.role.and_then(|r| ColorRole::ALL.iter().position(|x| *x == r)).unwrap_or(0) as u32);
     let scope_names: Vec<String> = subject.scopes.iter().map(|(n, ids)| format!("{n} ({})", ids.len())).collect();
     let scope_names: Vec<&str> = scope_names.iter().map(String::as_str).collect();
-    let scope = adw::ComboRow::builder().title("Icons").model(&gtk::StringList::new(&scope_names)).build();
+    let scope = adw::ComboRow::builder().title(tr("Icons")).model(&gtk::StringList::new(&scope_names)).build();
     let group = adw::PreferencesGroup::builder()
-        .description(format!(
-            "Finds the shape chosen in {} in other icons’ {} drawings and gives them all one color, as one step to undo",
-            subject.title,
-            if subject.side == Side::Dark { "dark" } else { "light" }
-        ))
+        .description(if subject.side == Side::Dark {
+            trf("Finds the shape chosen in {0} in other icons’ dark drawings and gives them all one color, as one step to undo", &[&subject.title])
+        } else {
+            trf("Finds the shape chosen in {0} in other icons’ light drawings and gives them all one color, as one step to undo", &[&subject.title])
+        })
         .build();
     group.add(&how);
     group.add(&scope);
     group.add(&role);
     let shading = adw::SwitchRow::builder()
-        .title("Keep Gradient Shading")
-        .subtitle("The new color keeps the gradient’s lighter and darker steps")
+        .title(tr("Keep Gradient Shading"))
+        .subtitle(tr("The new color keeps the gradient’s lighter and darker steps"))
         .active(subject.shading.unwrap_or(false))
         .visible(subject.shading.is_some())
         .build();
@@ -123,14 +124,14 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject) {
         .row_spacing(6)
         .column_spacing(6)
         .build();
-    let more = gtk::Button::builder().label("Show More").halign(gtk::Align::Center).visible(false).build();
+    let more = gtk::Button::builder().label(tr("Show More")).halign(gtk::Align::Center).visible(false).build();
     let hint = gtk::Label::builder()
-        .label("Each picture shows the icon as it will look in a dark style. Click one to leave it out")
+        .label(tr("Each picture shows the icon as it will look in a dark style. Click one to leave it out"))
         .wrap(true)
         .xalign(0.0)
         .css_classes(["caption", "dim-label"])
         .build();
-    let apply = gtk::Button::builder().label("Mark").css_classes(["suggested-action", "pill"]).halign(gtk::Align::Center).sensitive(false).build();
+    let apply = gtk::Button::builder().label(tr("Mark")).css_classes(["suggested-action", "pill"]).halign(gtk::Align::Center).sensitive(false).build();
 
     let page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).margin_top(12).margin_bottom(24).margin_start(24).margin_end(24).build();
     page.append(&group);
@@ -142,7 +143,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject) {
     let scroller = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&page).build();
     let view = adw::ToolbarView::builder().content(&scroller).build();
     view.add_top_bar(&adw::HeaderBar::new());
-    let dialog = adw::Dialog::builder().title("Mark in Other Icons").content_width(620).content_height(640).child(&view).build();
+    let dialog = adw::Dialog::builder().title(tr("Mark in Other Icons")).content_width(620).content_height(640).child(&view).build();
 
     let state = Rc::new(State {
         subject,
@@ -230,7 +231,7 @@ impl State {
         self.left_out.borrow_mut().clear();
         self.spinner.set_visible(true);
         self.more.set_visible(false);
-        self.summary.set_label(&format!("Looking through {} icons…", ids.len()));
+        self.summary.set_label(&trn("Looking through {0} icon…", "Looking through {0} icons…", ids.len() as u64, &[&pictogram_core::group_digits(ids.len())]));
         self.apply.set_sensitive(false);
         self.pictures.remove_all();
         let this = Rc::downgrade(self);
@@ -243,7 +244,7 @@ impl State {
             let Some(this) = this.upgrade().filter(|t| t.search.get() == number) else { return };
             this.spinner.set_visible(false);
             let Ok((found, pack)) = result else {
-                this.summary.set_label("Looking through the icons failed");
+                this.summary.set_label(tr("Looking through the icons failed"));
                 return;
             };
             this.found.replace(found.into_iter().map(|(id, shapes)| (id, side, shapes)).collect());
@@ -294,7 +295,7 @@ impl State {
             self.pictures.append(&button);
         }
         self.more.set_visible(drawings.len() < found.len());
-        self.more.set_label(&format!("Show More ({} left)", with_commas(found.len() - drawings.len())));
+        self.more.set_label(&trf("Show More ({0} left)", &[&pictogram_core::group_digits(found.len() - drawings.len())]));
     }
 
     fn toggle(&self, index: usize, button: &gtk::Button) {
@@ -322,35 +323,26 @@ impl State {
         let shapes: usize = kept.map(|(_, (_, _, s))| s.len()).sum();
         let icons = found.len();
         let mut text = match (icons, found.iter().map(|(_, _, s)| s.len()).sum::<usize>()) {
-            (0, _) => "No icon has this shape".to_owned(),
-            (1, 1) => "Found in one icon".to_owned(),
-            (i, s) if i == s => format!("Found in {} icons", with_commas(i)),
-            (i, s) => format!("Found in {} icons, {} shapes in all", with_commas(i), with_commas(s)),
+            (0, _) => tr("No icon has this shape").to_owned(),
+            (i, s) if i == s => trn("Found in {0} icon", "Found in {0} icons", i as u64, &[&pictogram_core::group_digits(i)]),
+            (i, s) => trn(
+                "Found in {0} icon, {1} shapes in all",
+                "Found in {0} icons, {1} shapes in all",
+                i as u64,
+                &[&pictogram_core::group_digits(i), &pictogram_core::group_digits(s)],
+            ),
         };
         if !left_out.is_empty() {
-            text.push_str(&format!(". {} left out", with_commas(left_out.len())));
+            text.push_str(&format!(". {} left out", pictogram_core::group_digits(left_out.len())));
         }
         if !self.spinner.is_visible() {
             self.summary.set_label(&text);
         }
         let role = role_at(self.role.selected());
         self.apply.set_label(&match role {
-            Some(role) if shapes == 1 => format!("Mark One Shape as {}", role.title()),
-            Some(role) => format!("Mark {} Shapes as {}", with_commas(shapes), role.title()),
-            None => format!("Unmark {} Shapes", with_commas(shapes)),
+            Some(role) => trn("Mark {0} Shape as {1}", "Mark {0} Shapes as {1}", shapes as u64, &[&pictogram_core::group_digits(shapes), &role.title()]),
+            None => trn("Unmark {0} Shape", "Unmark {0} Shapes", shapes as u64, &[&pictogram_core::group_digits(shapes)]),
         });
         self.apply.set_sensitive(shapes > 0 && !self.spinner.is_visible());
     }
-}
-
-fn with_commas(n: usize) -> String {
-    let digits = n.to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
 }

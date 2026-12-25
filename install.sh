@@ -37,3 +37,7 @@ install -D -m 0644 "$HERE/data/icons/$ID.svg" "$SHARE/icons/hicolor/scalable/app
 for size in 64 128 256 512; do
     install -D -m 0644 "$HERE/data/icons/hicolor/${size}x${size}/apps/$ID.png" "$SHARE/icons/hicolor/${size}x${size}/apps/$ID.png"
 done
+"$HERE/po/build.sh"
+for lang in $(cat "$HERE/po/LINGUAS"); do
+    install -D -m 0644 "${CARGO_TARGET_DIR:-$HERE/target}/locale/$lang/LC_MESSAGES/pictogram.mo" "$SHARE/locale/$lang/LC_MESSAGES/pictogram.mo"
+done

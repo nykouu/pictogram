@@ -17,6 +17,9 @@ files=(
   "$prefix/applications/$id.desktop"
   "$prefix/icons/hicolor/scalable/apps/$id.svg"
 )
+for lang in $(cat po/LINGUAS); do
+  files+=("$prefix/locale/$lang/LC_MESSAGES/pictogram.mo")
+done
 
 refresh() {
   command -v update-desktop-database >/dev/null && update-desktop-database "$prefix/applications" || true
@@ -37,5 +40,10 @@ install -Dm755 target/release/pictogram "${files[1]}"
 install -d "$prefix/applications"
 sed "s|^Exec=pictogram-gtk|Exec=\"$bin/pictogram-gtk\"|" "data/$id.desktop" > "${files[2]}"
 install -Dm644 "data/icons/$id.svg" "${files[3]}"
+# The translations, beside ~/.local/bin as the program looks for them.
+po/build.sh
+for lang in $(cat po/LINGUAS); do
+  install -Dm644 "target/locale/$lang/LC_MESSAGES/pictogram.mo" "$prefix/locale/$lang/LC_MESSAGES/pictogram.mo"
+done
 refresh
 echo "installed. Start Pictogram from the app launcher, or run: $bin/pictogram-gtk"

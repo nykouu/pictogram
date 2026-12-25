@@ -1,3 +1,4 @@
+use pictogram_core::{tr, trn};
 use std::cell::{Cell, RefCell};
 
 use adw::subclass::prelude::*;
@@ -158,9 +159,8 @@ impl Tile {
         imp.title.set_label(&entry.title);
         imp.title.set_tooltip_text(Some(&entry.title));
         imp.subtitle.set_label(&match entry.names() {
-            _ if !entry.in_pack() => "Not in pack".to_owned(),
-            1 => "1 name".to_owned(),
-            n => format!("{n} names"),
+            _ if !entry.in_pack() => tr("Not in pack").to_owned(),
+            n => trn("{0} name", "{0} names", n as u64, &[&n]),
         });
     }
 }

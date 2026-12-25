@@ -1,5 +1,6 @@
 //! Building an icon from a background and a logo, in light and dark at once.
 
+use pictogram_core::{n_, tr, trf};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -191,10 +192,10 @@ impl State {
                 .icon_name("window-close-symbolic")
                 .halign(gtk::Align::End)
                 .valign(gtk::Align::Start)
-                .tooltip_text("Remove From Your Shapes")
+                .tooltip_text(tr("Remove From Your Shapes"))
                 .css_classes(["circular", "osd", "remove-shape"])
                 .build();
-            remove.update_property(&[gtk::accessible::Property::Label(&format!("Remove {}", template.title))]);
+            remove.update_property(&[gtk::accessible::Property::Label(&trf("Remove {0}", &[&template.title]))]);
             tile.add_overlay(&remove);
             let child = choice(&template.title, tile.upcast_ref());
             child.add_css_class("library-shape");
@@ -205,17 +206,17 @@ impl State {
                 }
             });
         }
-        choice("Your Own Colors", self.own_tile.upcast_ref());
+        choice(tr("Your Own Colors"), self.own_tile.upcast_ref());
         if self.library.is_some() {
-            let add = gtk::Button::builder().icon_name("list-add-symbolic").css_classes(["flat", "add-shape"]).tooltip_text("Add Shapes…").build();
-            add.update_property(&[gtk::accessible::Property::Label("Add shapes")]);
+            let add = gtk::Button::builder().icon_name("list-add-symbolic").css_classes(["flat", "add-shape"]).tooltip_text(tr("Add Shapes…")).build();
+            add.update_property(&[gtk::accessible::Property::Label(tr("Add shapes"))]);
             let s = Rc::downgrade(self);
             add.connect_clicked(move |button| {
                 if let Some(s) = s.upgrade() {
                     s.choose_shapes(button.upcast_ref());
                 }
             });
-            choice("Add Shapes…", add.upcast_ref());
+            choice(tr("Add Shapes…"), add.upcast_ref());
         }
         self.updating.set(false);
         self.show_side();
@@ -226,11 +227,11 @@ impl State {
         let (s, window) = (self.clone(), from.root().and_downcast::<gtk::Window>());
         glib::spawn_future_local(async move {
             let filter = gtk::FileFilter::new();
-            filter.set_name(Some("SVG Images"));
+            filter.set_name(Some(tr("SVG Images")));
             filter.add_mime_type("image/svg+xml");
             let filters = gio::ListStore::new::<gtk::FileFilter>();
             filters.append(&filter);
-            let dialog = gtk::FileDialog::builder().title("Add Shapes").accept_label("Add").modal(true).filters(&filters).build();
+            let dialog = gtk::FileDialog::builder().title(tr("Add Shapes")).accept_label(tr("Add")).modal(true).filters(&filters).build();
             if let Ok(files) = dialog.open_multiple_future(window.as_ref()).await {
                 s.add_shapes(files.iter::<gio::File>().flatten().collect()).await;
             }
@@ -251,13 +252,13 @@ impl State {
                         let pack: Vec<String> = self.composer.borrow().templates[..self.from_pack].iter().map(|t| t.name.clone()).collect();
                         library.add(&name, text, &pack.iter().map(String::as_str).collect::<Vec<_>>()).map_err(|e| e.to_string())
                     }
-                    Err(_) => Err("it isn’t an SVG".to_owned()),
+                    Err(_) => Err(tr("it isn’t an SVG").to_owned()),
                 },
                 Err(error) => Err(error.message().to_owned()),
             };
             match kept {
                 Ok(template) => added = Some(template.name),
-                Err(error) => problems.push(format!("Couldn’t add “{name}”: {error}")),
+                Err(error) => problems.push(trf("Couldn’t add “{0}”: {1}", &[&name, &error])),
             }
         }
         self.reload_library();
@@ -297,18 +298,18 @@ impl State {
                     }
                     s.reload_library();
                     s.draw();
-                    let toast = adw::Toast::builder().title(format!("“{title}” removed from your shapes")).button_label("Undo").build();
+                    let toast = adw::Toast::builder().title(trf("“{0}” removed from your shapes", &[&title])).button_label(tr("Undo")).build();
                     let back = Rc::downgrade(&s);
                     toast.connect_button_clicked(move |_| {
                         let Some(s) = back.upgrade() else { return };
                         match library.add(&format!("{}.svg", template.name), &template.svg, &[]) {
                             Ok(_) => s.reload_library(),
-                            Err(error) => s.say(&format!("Couldn’t put “{}” back: {error}", template.title)),
+                            Err(error) => s.say(&trf("Couldn’t put “{0}” back: {1}", &[&template.title, &error])),
                         }
                     });
                     s.toasts.add_toast(toast);
                 }
-                Err(error) => s.say(&format!("Couldn’t remove “{title}”: {error}")),
+                Err(error) => s.say(&trf("Couldn’t remove “{0}”: {1}", &[&title, &error])),
             }
         });
     }
@@ -326,7 +327,7 @@ impl State {
     }
 
     fn take_logo(self: &Rc<Self>, name: &str, bytes: &[u8]) {
-        let taken = std::str::from_utf8(bytes).map_err(|_| "it isn’t an SVG".to_owned()).and_then(|text| {
+        let taken = std::str::from_utf8(bytes).map_err(|_| tr("it isn’t an SVG").to_owned()).and_then(|text| {
             logo_canvas(text).map_err(|e| e.to_string())?;
             // Find the drawn part first, so a logo off to one side of its canvas is still centered.
             let recipe = Recipe { crop: drawn_part(text), ..self.recipe.borrow().clone() };
@@ -340,7 +341,7 @@ impl State {
                 self.logo_row.set_subtitle(&glib::markup_escape_text(name));
                 self.draw();
             }
-            Err(error) => self.say(&format!("Couldn’t use “{name}”: {error}")),
+            Err(error) => self.say(&trf("Couldn’t use “{0}”: {1}", &[&name, &error])),
         }
     }
 
@@ -350,7 +351,7 @@ impl State {
             let name = file.basename().map(|n| n.display().to_string()).unwrap_or_default();
             match file.load_contents_future().await {
                 Ok((bytes, _)) => this.take_logo(&name, &bytes),
-                Err(error) => this.say(&format!("Couldn’t read “{name}”: {}", error.message())),
+                Err(error) => this.say(&trf("Couldn’t read “{0}”: {1}", &[&name, &error.message()])),
             }
         });
     }
@@ -410,7 +411,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
     composer.templates.extend(more.into_iter().filter(|t| !pack_names.contains(&t.name)));
 
     // ---- Preview
-    let sides: &[(&str, &str)] = if can_be_dark { &[("light-side", "Light"), ("dark-side", "Dark")] } else { &[("light-side", "Preview")] };
+    let sides: &[(&str, &str)] = if can_be_dark { &[("light-side", n_("Light")), ("dark-side", n_("Dark"))] } else { &[("light-side", n_("Preview"))] };
     let mut images = [Vec::new(), Vec::new()];
     let mut dark_slots = Vec::new();
     let halves = gtk::Box::builder().homogeneous(true).height_request(240).vexpand(true).css_classes(["preview"]).build();
@@ -424,7 +425,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
         let overlay = gtk::Overlay::builder().css_classes([*class]).child(&big).build();
         overlay.add_overlay(
             &gtk::Label::builder()
-                .label(*label)
+                .label(tr(label))
                 .halign(gtk::Align::Start)
                 .valign(gtk::Align::Start)
                 .margin_start(14)
@@ -456,14 +457,14 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
         }
         strip.append(&row);
         if i == 1 {
-            let slot = gtk::Label::builder().label("No dark version").css_classes(["caption"]).build();
+            let slot = gtk::Label::builder().label(tr("No dark version")).css_classes(["caption"]).build();
             overlay.add_overlay(&slot);
             dark_slots.push(slot);
         }
         images[i].extend([big, small]);
     }
     let hint = gtk::Label::builder()
-        .label("Drop a logo here, or choose one")
+        .label(tr("Drop a logo here, or choose one"))
         .halign(gtk::Align::Center)
         .valign(gtk::Align::End)
         .margin_bottom(14)
@@ -481,17 +482,18 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
         .margin_end(18)
         .build();
     left.append(&stage);
-    left.append(&gtk::Label::builder().label("Beside Other Icons").xalign(0.0).margin_top(6).css_classes(["heading"]).build());
+    left.append(&gtk::Label::builder().label(tr("Beside Other Icons")).xalign(0.0).margin_top(6).css_classes(["heading"]).build());
     left.append(&strip);
 
     // ---- Controls
     let problem = gtk::Label::builder().wrap(true).xalign(0.0).visible(false).css_classes(["error"]).build();
-    let name = adw::EntryRow::builder().title("Icon Name").build();
-    let logo_row = adw::ActionRow::builder().title("Logo").subtitle(if logo.is_some() { "Kept from last time" } else { "None yet" }).subtitle_lines(1).build();
-    let choose = gtk::Button::builder().label("Choose…").valign(gtk::Align::Center).build();
+    let name = adw::EntryRow::builder().title(tr("Icon Name")).build();
+    let logo_row =
+        adw::ActionRow::builder().title(tr("Logo")).subtitle(if logo.is_some() { tr("Kept from last time") } else { tr("None yet") }).subtitle_lines(1).build();
+    let choose = gtk::Button::builder().label(tr("Choose…")).valign(gtk::Align::Center).build();
     logo_row.add_suffix(&choose);
     logo_row.set_activatable_widget(Some(&choose));
-    let has_dark = adw::SwitchRow::builder().title("Dark Version").active(recipe.dark.is_some()).visible(can_be_dark).build();
+    let has_dark = adw::SwitchRow::builder().title(tr("Dark Version")).active(recipe.dark.is_some()).visible(can_be_dark).build();
     let main_group = adw::PreferencesGroup::new();
     if title.is_none() {
         main_group.add(&name);
@@ -500,12 +502,12 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
     main_group.add(&has_dark);
 
     let side_tabs = gtk::Box::builder().css_classes(["linked"]).visible(recipe.dark.is_some()).build();
-    let light_tab = gtk::ToggleButton::builder().label("Light").active(true).build();
-    let dark_tab = gtk::ToggleButton::builder().label("Dark").group(&light_tab).build();
+    let light_tab = gtk::ToggleButton::builder().label(tr("Light")).active(true).build();
+    let dark_tab = gtk::ToggleButton::builder().label(tr("Dark")).group(&light_tab).build();
     side_tabs.append(&light_tab);
     side_tabs.append(&dark_tab);
     let background_header = gtk::Box::builder().spacing(12).build();
-    background_header.append(&gtk::Label::builder().label("Background").hexpand(true).xalign(0.0).css_classes(["heading"]).build());
+    background_header.append(&gtk::Label::builder().label(tr("Background")).hexpand(true).xalign(0.0).css_classes(["heading"]).build());
     background_header.append(&side_tabs);
 
     let backgrounds = gtk::FlowBox::builder()
@@ -529,15 +531,15 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
         button.set_tooltip_text(Some(label));
         button
     };
-    let (top, bottom) = (picker("Top Color"), picker("Bottom Color"));
+    let (top, bottom) = (picker(tr("Top Color")), picker(tr("Bottom Color")));
     let own_row = gtk::Box::builder().spacing(9).build();
-    for (label, button) in [("Top", &top), ("Bottom", &bottom)] {
+    for (label, button) in [(tr("Top"), &top), (tr("Bottom"), &bottom)] {
         own_row.append(&gtk::Label::new(Some(label)));
         button.set_margin_end(9);
         own_row.append(button);
     }
-    let one_color = adw::SwitchRow::builder().title("Logo in One Color").build();
-    let logo_color = picker("Logo Color");
+    let one_color = adw::SwitchRow::builder().title(tr("Logo in One Color")).build();
+    let logo_color = picker(tr("Logo Color"));
     one_color.add_suffix(&logo_color);
     let side_group = adw::PreferencesGroup::new();
     side_group.add(&one_color);
@@ -557,23 +559,23 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
         scale.update_property(&[gtk::accessible::Property::Label(label)]);
         scale
     };
-    let size = scale(10.0, 130.0, 1.0, recipe.size * 100.0, "Logo size");
+    let size = scale(10.0, 130.0, 1.0, recipe.size * 100.0, tr("Logo size"));
     size.set_format_value_func(|_, v| format!("{v:.0}%"));
-    let x = scale(-24.0, 24.0, 0.5, recipe.x, "Horizontal position");
-    let y = scale(-24.0, 24.0, 0.5, recipe.y, "Vertical position");
+    let x = scale(-24.0, 24.0, 0.5, recipe.x, tr("Horizontal position"));
+    let y = scale(-24.0, 24.0, 0.5, recipe.y, tr("Vertical position"));
     for s in [&x, &y] {
         s.set_has_origin(false);
     }
     let rows = gtk::Grid::builder().column_spacing(6).margin_start(12).margin_end(6).margin_top(6).margin_bottom(6).build();
-    for (i, (label, scale)) in [("Size", &size), ("Across", &x), ("Down", &y)].into_iter().enumerate() {
+    for (i, (label, scale)) in [(tr("Size"), &size), (tr("Across"), &x), (tr("Down"), &y)].into_iter().enumerate() {
         rows.attach(&gtk::Label::builder().label(label).xalign(0.0).build(), 0, i as i32, 1, 1);
         rows.attach(scale, 1, i as i32, 1, 1);
     }
     let rows_card = gtk::Box::builder().css_classes(["card"]).build();
     rows_card.append(&rows);
     let place_header = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    place_header.append(&gtk::Label::builder().label("Logo Size and Position").hexpand(true).xalign(0.0).css_classes(["heading"]).build());
-    let reset = gtk::Button::builder().label("Reset").css_classes(["flat"]).build();
+    place_header.append(&gtk::Label::builder().label(tr("Logo Size and Position")).hexpand(true).xalign(0.0).css_classes(["heading"]).build());
+    let reset = gtk::Button::builder().label(tr("Reset")).css_classes(["flat"]).build();
     place_header.append(&reset);
     let place_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
     place_box.append(&place_header);
@@ -583,7 +585,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
     if edited_since {
         right.append(
             &gtk::Label::builder()
-                .label("This icon was replaced or edited after it was built. Applying here discards those edits")
+                .label(tr("This icon was replaced or edited after it was built. Applying here discards those edits"))
                 .wrap(true)
                 .xalign(0.0)
                 .css_classes(["warning"])
@@ -597,8 +599,8 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
     let right = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).width_request(350).child(&right).build();
 
     let toasts = adw::ToastOverlay::new();
-    let cancel = gtk::Button::with_label("Cancel");
-    let done = gtk::Button::builder().label(if title.is_none() { "Add to Pack" } else { "Apply" }).css_classes(["suggested-action"]).build();
+    let cancel = gtk::Button::with_label(tr("Cancel"));
+    let done = gtk::Button::builder().label(if title.is_none() { tr("Add to Pack") } else { tr("Apply") }).css_classes(["suggested-action"]).build();
 
     let state = Rc::new(State {
         composer: RefCell::new(composer),
@@ -647,11 +649,11 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
         let window = button.root().and_downcast::<gtk::Window>();
         glib::spawn_future_local(async move {
             let filter = gtk::FileFilter::new();
-            filter.set_name(Some("SVG Images"));
+            filter.set_name(Some(tr("SVG Images")));
             filter.add_mime_type("image/svg+xml");
             let filters = gio::ListStore::new::<gtk::FileFilter>();
             filters.append(&filter);
-            let dialog = gtk::FileDialog::builder().title("Choose Logo").modal(true).filters(&filters).build();
+            let dialog = gtk::FileDialog::builder().title(tr("Choose Logo")).modal(true).filters(&filters).build();
             if let Ok(file) = dialog.open_future(window.as_ref()).await {
                 s.load_logo(file);
             }
@@ -783,7 +785,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
     body.append(&gtk::Separator::new(gtk::Orientation::Vertical));
     body.append(&right);
     let header = adw::HeaderBar::builder().show_end_title_buttons(false).show_start_title_buttons(false).build();
-    let heading = if title.is_none() { "New Icon" } else { "Build Icon" };
+    let heading = if title.is_none() { tr("New Icon") } else { tr("Build Icon") };
     header.set_title_widget(Some(&adw::WindowTitle::new(heading, title.as_deref().unwrap_or(""))));
     header.pack_start(&cancel);
     header.pack_end(&done);

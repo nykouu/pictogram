@@ -1,5 +1,6 @@
 //! The pane beside the grid for the selected cursor.
 
+use pictogram_core::{tr, trf, trn};
 use std::cell::{Cell, RefCell};
 
 use adw::{prelude::*, subclass::prelude::*};
@@ -62,23 +63,23 @@ mod imp {
                 title: wrapped().wrap_mode(pango::WrapMode::WordChar).css_classes(["title-3"]).build(),
                 file: wrapped().wrap_mode(pango::WrapMode::Char).selectable(true).css_classes(["caption", "monospace", "dim-label"]).build(),
                 replace: gtk::Button::new(),
-                edit: gtk::Button::with_label("Edit"),
+                edit: gtk::Button::with_label(tr("Edit")),
                 hint: wrapped().css_classes(["caption", "dim-label"]).build(),
-                drawing: adw::PreferencesGroup::builder().title("Drawing").build(),
-                hotspot: adw::ActionRow::builder().title("Hotspot").subtitle_selectable(true).build(),
+                drawing: adw::PreferencesGroup::builder().title(tr("Drawing")).build(),
+                hotspot: adw::ActionRow::builder().title(tr("Hotspot")).subtitle_selectable(true).build(),
                 nominal: adw::SpinRow::builder()
-                    .title("Drawn for Size")
-                    .subtitle("Cursor size the pictures are made for, in pixels")
+                    .title(tr("Drawn for Size"))
+                    .subtitle(tr("Cursor size the pictures are made for, in pixels"))
                     .adjustment(&gtk::Adjustment::new(24.0, 1.0, 1024.0, 1.0, 8.0, 0.0))
                     .build(),
                 delay: adw::SpinRow::builder()
-                    .title("Frame Time")
-                    .subtitle("Milliseconds each frame shows")
+                    .title(tr("Frame Time"))
+                    .subtitle(tr("Milliseconds each frame shows"))
                     .adjustment(&gtk::Adjustment::new(50.0, 10.0, 60_000.0, 10.0, 100.0, 0.0))
                     .build(),
-                frames: adw::ActionRow::builder().title("Frames").build(),
-                sizes: adw::ActionRow::builder().title("Sizes").subtitle_selectable(true).build(),
-                names: adw::PreferencesGroup::builder().title("Names").build(),
+                frames: adw::ActionRow::builder().title(tr("Frames")).build(),
+                sizes: adw::ActionRow::builder().title(tr("Sizes")).subtitle_selectable(true).build(),
+                names: adw::PreferencesGroup::builder().title(tr("Names")).build(),
                 name_list: gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build(),
                 count: gtk::Label::builder().css_classes(["dim-label", "numeric"]).build(),
                 item: RefCell::default(),
@@ -187,7 +188,7 @@ impl CursorDetails {
         suffix.append(
             &gtk::Button::builder()
                 .icon_name("list-add-symbolic")
-                .tooltip_text("Add Name")
+                .tooltip_text(tr("Add Name"))
                 .valign(gtk::Align::Center)
                 .css_classes(["flat"])
                 .action_name("win.add-name")
@@ -203,7 +204,7 @@ impl CursorDetails {
         page.append(&imp.drawing);
         page.append(&imp.names);
         let scroller = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&page).build();
-        let nothing = gtk::Label::builder().label("No Cursor Selected").css_classes(["dim-label"]).build();
+        let nothing = gtk::Label::builder().label(tr("No Cursor Selected")).css_classes(["dim-label"]).build();
         imp.pages.add_named(&nothing, Some("nothing"));
         imp.pages.add_named(&scroller, Some("cursor"));
         self.set_child(Some(&imp.pages));
@@ -254,25 +255,25 @@ impl CursorDetails {
         imp.dark_view.show(entry.drawing.clone());
         imp.empty.set_visible(!entry.in_pack);
         imp.title.set_label(&entry.title);
-        imp.file.set_label(&if entry.in_pack { entry.name.clone() } else { format!("{} · Not in this pack", entry.name) });
+        imp.file.set_label(&if entry.in_pack { entry.name.clone() } else { trf("{0} · Not in this pack", &[&entry.name]) });
 
         let frames = entry.drawing.as_ref().map_or(0, |d| d.frames.len());
-        imp.replace.set_label(if entry.in_pack { "Replace…" } else { "Add Cursor…" });
-        imp.replace.set_tooltip_text(Some("Choose an SVG, or one for each frame"));
+        imp.replace.set_label(if entry.in_pack { tr("Replace…") } else { tr("Add Cursor…") });
+        imp.replace.set_tooltip_text(Some(tr("Choose an SVG, or one for each frame")));
         imp.edit.set_visible(entry.in_pack);
         imp.edit.set_sensitive(entry.has_svg && frames == 1);
         imp.edit.set_tooltip_text(Some(match (entry.has_svg, frames) {
-            (false, _) => "Only SVG cursors can be edited",
-            (true, 1) => "Edit in your SVG editor",
-            _ => "Moving cursors are replaced with all their frames at once",
+            (false, _) => tr("Only SVG cursors can be edited"),
+            (true, 1) => tr("Edit in your SVG editor"),
+            _ => tr("Moving cursors are replaced with all their frames at once"),
         }));
         imp.hint.set_label(&match (&entry.problem, entry.in_pack, entry.has_svg) {
-            (Some(problem), _, _) => format!("This cursor can’t be read: {problem}"),
-            (None, false, _) => "Add an SVG, or drop one or more above. Several make a moving cursor, in the order of their names".to_owned(),
+            (Some(problem), _, _) => trf("This cursor can’t be read: {0}", &[problem]),
+            (None, false, _) => tr("Add an SVG, or drop one or more above. Several make a moving cursor, in the order of their names").to_owned(),
             (None, true, false) => {
-                "Only pictures are there, no SVGs. Click the preview to move the hotspot, or replace it with SVGs to change the rest".to_owned()
+                tr("Only pictures are there, no SVGs. Click the preview to move the hotspot, or replace it with SVGs to change the rest").to_owned()
             }
-            (None, true, true) => "Click the preview to move the hotspot, or drop SVGs on it".to_owned(),
+            (None, true, true) => tr("Click the preview to move the hotspot, or drop SVGs on it").to_owned(),
         });
 
         imp.drawing.set_visible(entry.in_pack && entry.drawing.is_some());
@@ -287,12 +288,14 @@ impl CursorDetails {
             imp.delay.set_visible(frames > 1);
             imp.delay.set_sensitive(entry.has_svg);
             let (w, h) = drawing.canvas();
-            imp.frames.set_subtitle(&match frames {
-                1 => format!("One picture, {} by {} pixels", number(w), number(h)),
-                n => format!("{n} pictures, {} by {} pixels", number(w), number(h)),
-            });
+            imp.frames.set_subtitle(&trn(
+                "{0} picture, {1} by {2} pixels",
+                "{0} pictures, {1} by {2} pixels",
+                frames as u64,
+                &[&frames, &number(w), &number(h)],
+            ));
             let sizes = imp.pack_sizes.borrow().iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
-            imp.sizes.set_subtitle(&if entry.has_svg { format!("Made at {sizes}") } else { "As in its Xcursor file".to_owned() });
+            imp.sizes.set_subtitle(&if entry.has_svg { trf("Made at {0}", &[&sizes]) } else { tr("As in its Xcursor file").to_owned() });
         }
 
         imp.names.set_visible(entry.in_pack);
@@ -389,16 +392,16 @@ fn name_menu(name: &str, is_own: bool) -> gtk::MenuButton {
         item.set_action_and_target_value(Some(action), Some(&target));
         item
     };
-    menu.append_item(&item("_Copy Name", "win.copy-cursor-name"));
+    menu.append_item(&item(tr("_Copy Name"), "win.copy-cursor-name"));
     // The cursor's own name holds its pictures, so it can't be taken away.
     if !is_own {
-        menu.append_item(&item("_Remove Name", "win.remove-cursor-name"));
+        menu.append_item(&item(tr("_Remove Name"), "win.remove-cursor-name"));
     }
     gtk::MenuButton::builder()
         .icon_name("view-more-symbolic")
         .menu_model(&menu)
         .valign(gtk::Align::Center)
-        .tooltip_text("Name Options")
+        .tooltip_text(tr("Name Options"))
         .css_classes(["flat"])
         .build()
 }

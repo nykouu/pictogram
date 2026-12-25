@@ -72,7 +72,7 @@ fn read_archive(archive: &Path, out: &mut Writer) -> Result<()> {
         [0xfd, b'7', b'z', b'X', b'Z', 0, ..] => read_tar(liblzma::bufread::XzDecoder::new_multi_decoder(file), out),
         [b'P', b'K', 3 | 5, ..] => read_zip(file, out),
         _ if is_tar => read_tar(file, out),
-        _ => Err(Error::BadArchive("only .tar.gz, .tar.xz, .tar and .zip can be opened".into())),
+        _ => Err(Error::BadArchive(crate::tr("only .tar.gz, .tar.xz, .tar and .zip can be opened").into())),
     }
 }
 

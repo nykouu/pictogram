@@ -48,4 +48,10 @@ pictogram replace-cursor "$work/Test" default "$work/arrow.svg" --hotspot 4,4
 pictogram export "$work/Test" "$work/themes" --cursor-theme
 test -f "$work/themes/Test/index.theme"
 test -f "$work/themes/Test-cursors/cursors/default"
+case " $(. /etc/os-release; echo "$ID ${ID_LIKE:-}") " in
+    *" arch "*) files="pacman -Qlq pictogram" ;;
+    *" debian "*|*" ubuntu "*) files="dpkg -L pictogram" ;;
+    *) files="rpm -ql pictogram" ;;
+esac
+$files | grep 'LC_MESSAGES/pictogram.mo$' || { echo "the package has no translations" >&2; exit 1; }
 echo "== installed and runs"

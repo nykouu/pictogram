@@ -269,7 +269,7 @@ impl Pack {
     pub fn replace(&mut self, id: &IconId, side: Side, svg: &[u8]) -> Result<ReplaceReport> {
         let mut edits = Vec::new();
         let report = self.replace_edits(id, side, svg, &mut edits)?;
-        self.apply(format!("Replace {}", report.names[0].name()), edits)?;
+        self.apply(crate::trf("Replace {0}", &[&report.names[0].name()]), edits)?;
         Ok(report)
     }
 
@@ -420,7 +420,7 @@ impl Pack {
         settings.set_recipe(&id, recipe);
         edits.push((SETTINGS_FILE.to_owned(), Some(Content::File(settings.to_string().into_bytes().into()))));
         edits.push((logo_path(&id), Some(Content::File(logo.as_bytes().into()))));
-        self.apply(format!("Build {}", id.name()), edits)
+        self.apply(crate::trf("Build {0}", &[&id.name()]), edits)
     }
 
     // ---- Accents
@@ -484,7 +484,7 @@ impl Pack {
                 self.accent_edits(&id, side, rule, Some(&svg), &mut edits);
             }
         }
-        self.apply(format!("Change accent of {}", id.name()), edits)
+        self.apply(crate::trf("Change accent of {0}", &[&id.name()]), edits)
     }
 
     /// Adds the edits that bring the accent versions of one side in line with
@@ -558,11 +558,12 @@ impl Pack {
         let after = scheme::mark_with(&before, shapes, role, shading)?;
         let mut edits = Vec::new();
         let report = self.replace_edits(id, side, &after, &mut edits)?;
-        let verb = match role {
-            Some(role) => format!("Mark {} in", role.title()),
-            None => "Unmark shapes in".to_owned(),
+        let name = report.names[0].name();
+        let label = match role {
+            Some(role) => crate::trf("Mark {0} in {1}", &[&role.title(), &name]),
+            None => crate::trf("Unmark shapes in {0}", &[&name]),
         };
-        self.apply(format!("{verb} {}", report.names[0].name()), edits)?;
+        self.apply(label, edits)?;
         Ok(report)
     }
 
@@ -606,11 +607,11 @@ impl Pack {
             }
         }
         if changed > 0 {
-            let what = match role {
-                Some(role) => format!("Mark {} in", role.title()),
-                None => "Unmark shapes in".to_owned(),
+            let label = match role {
+                Some(role) => crate::trn("Mark {0} in {1} icon", "Mark {0} in {1} icons", changed as u64, &[&role.title(), &changed]),
+                None => crate::trn("Unmark shapes in {0} icon", "Unmark shapes in {0} icons", changed as u64, &[&changed]),
             };
-            self.apply(format!("{what} {changed} icons"), edits)?;
+            self.apply(label, edits)?;
         }
         Ok(changed)
     }
@@ -659,7 +660,7 @@ impl Pack {
             return Ok(());
         }
         let text = self.index.with_key("FollowsColorScheme", on.then_some("true"));
-        let label = if on { "Follow color scheme" } else { "Stop following color scheme" };
+        let label = if on { crate::tr("Follow color scheme") } else { crate::tr("Stop following color scheme") };
         self.apply(label.to_owned(), vec![(self.layout.index_path.clone(), Some(Content::File(text.into_bytes().into())))])
     }
 
@@ -689,7 +690,7 @@ impl Pack {
         let id = id.renamed(id.name())?;
         let mut edits = Vec::new();
         self.add_edits(&id, light, dark, &mut edits)?;
-        self.apply(format!("Add {}", id.name()), edits)
+        self.apply(crate::trf("Add {0}", &[&id.name()]), edits)
     }
 
     fn add_edits(&self, id: &IconId, light: &[u8], dark: Option<&[u8]>, edits: &mut Vec<(String, Option<Content>)>) -> Result<()> {
@@ -713,7 +714,7 @@ impl Pack {
         self.must_be_free(&alias)?;
         let layer = self.layout.layer(&Role::Links).or(self.layout.layer(&Role::Base)).expect("every layout has a base");
         let path = layer.path_for(&alias.dir, &alias.file).expect("these layers hold every folder");
-        self.apply(format!("Add name {name}"), vec![(path, Some(Content::Link(target.file)))])?;
+        self.apply(crate::trf("Add name {0}", &[&name]), vec![(path, Some(Content::Link(target.file)))])?;
         Ok(alias)
     }
 
@@ -723,7 +724,7 @@ impl Pack {
         let (target, path) = self.alias_path(alias)?;
         let mut edits = vec![(path, None)];
         self.relink_followers(alias, &target, &mut edits);
-        self.apply(format!("Remove name {}", alias.name()), edits)
+        self.apply(crate::trf("Remove name {0}", &[&alias.name()]), edits)
     }
 
     /// Turns a name into a drawing of its own, a copy of what it shows now,
@@ -752,7 +753,7 @@ impl Pack {
             edits.push(self.settings_edit(alias, rule)?);
         }
         self.relink_followers(alias, &target, &mut edits);
-        self.apply(format!("Split off {}", alias.name()), edits)
+        self.apply(crate::trf("Split off {0}", &[&alias.name()]), edits)
     }
 
     pub fn undo(&mut self) -> Result<Option<String>> {
@@ -988,12 +989,12 @@ fn relative(dir: &str, target: &IconId) -> String {
 }
 
 fn check_svg(bytes: &[u8]) -> Result<()> {
-    let text = std::str::from_utf8(bytes).map_err(|_| Error::BadSvg("it isn't UTF-8 text".into()))?;
+    let text = std::str::from_utf8(bytes).map_err(|_| Error::BadSvg(crate::tr("it isn't UTF-8 text").into()))?;
     let options = roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() };
     let doc = roxmltree::Document::parse_with_options(text, options).map_err(|e| Error::BadSvg(e.to_string()))?;
     let root = doc.root_element().tag_name();
     if root.name() != "svg" || root.namespace() != Some("http://www.w3.org/2000/svg") {
-        return Err(Error::BadSvg("its first element isn't <svg>".into()));
+        return Err(Error::BadSvg(crate::tr("its first element isn't <svg>").into()));
     }
     Ok(())
 }

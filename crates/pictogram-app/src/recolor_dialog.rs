@@ -1,5 +1,6 @@
 //! Choosing which colors of an icon follow the accent, with every accent shown.
 
+use pictogram_core::{n_, tr, trf};
 use std::{
     cell::{Cell, RefCell},
     collections::HashSet,
@@ -27,7 +28,7 @@ pub struct Subject {
 }
 
 const DEFAULT: HueRange = HueRange { from: 195.0, to: 240.0, saturation: 0.4 };
-const METHODS: [&str; 3] = ["Hue Range", "Color Swap", "Off"];
+const METHODS: [&str; 3] = [n_("Hue Range"), n_("Color Swap"), n_("Off")];
 
 struct State {
     subject: Subject,
@@ -68,7 +69,7 @@ impl State {
         let Some((accent, ..)) = self.small.get(self.shown.get()) else { return };
         self.big[0].show(self.picture(&self.subject.light, accent));
         self.big[1].show(self.subject.dark.as_ref().and_then(|svg| self.picture(svg, accent)));
-        self.shown_label.set_label(&format!("{} shown above", capital(accent.name)));
+        self.shown_label.set_label(&trf("{0} shown above", &[&capital(accent.name)]));
     }
 
     fn show_all(&self) {
@@ -99,13 +100,13 @@ impl State {
             }
             i += 1;
         }
-        self.count.set_label(&format!("{} of {}", changing.len(), self.all_colors.len()));
+        self.count.set_label(&trf("{0} of {1}", &[&changing.len(), &self.all_colors.len()]));
         self.note.set_label(match rule {
-            AccentRule::Hue(_) if changing.is_empty() => "No color is in this range. Click one below to use it",
-            AccentRule::Hue(_) => "Every color in this range shifts to the accent. The rest stays as drawn",
-            AccentRule::Swap if changing.is_empty() => "This icon has none of the accent shades. Try a hue range",
-            AccentRule::Swap => "Only the accent’s own shades are exchanged. Best for folders",
-            AccentRule::Off => "This icon looks the same with every accent. Click a color below to let it follow",
+            AccentRule::Hue(_) if changing.is_empty() => tr("No color is in this range. Click one below to use it"),
+            AccentRule::Hue(_) => tr("Every color in this range shifts to the accent. The rest stays as drawn"),
+            AccentRule::Swap if changing.is_empty() => tr("This icon has none of the accent shades. Try a hue range"),
+            AccentRule::Swap => tr("Only the accent’s own shades are exchanged. Best for folders"),
+            AccentRule::Off => tr("This icon looks the same with every accent. Click a color below to let it follow"),
         });
         self.show_big();
         if let Some(old) = self.timer.take() {
@@ -151,7 +152,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(Acc
     // ---- Preview
     let big = [IconImage::new(160), IconImage::new(160)];
     let halves = gtk::Box::builder().homogeneous(true).height_request(230).vexpand(true).css_classes(["preview"]).build();
-    for (image, class, label) in [(&big[0], "light-side", "Light"), (&big[1], "dark-side", "Dark")] {
+    for (image, class, label) in [(&big[0], "light-side", tr("Light")), (&big[1], "dark-side", tr("Dark"))] {
         let side = gtk::Overlay::builder().css_classes([class]).child(image).build();
         let label = gtk::Label::builder()
             .label(label)
@@ -163,7 +164,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(Acc
             .build();
         side.add_overlay(&label);
         if class == "dark-side" && subject.dark.is_none() {
-            side.add_overlay(&gtk::Label::builder().label("No dark version").css_classes(["caption"]).build());
+            side.add_overlay(&gtk::Label::builder().label(tr("No dark version")).css_classes(["caption"]).build());
         }
         halves.append(&side);
     }
@@ -195,7 +196,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(Acc
     }
     let shown_label = gtk::Label::builder().css_classes(["dim-label"]).build();
     let accents_header = gtk::Box::builder().spacing(12).build();
-    accents_header.append(&gtk::Label::builder().label("All Accents").hexpand(true).xalign(0.0).css_classes(["heading"]).build());
+    accents_header.append(&gtk::Label::builder().label(tr("All Accents")).hexpand(true).xalign(0.0).css_classes(["heading"]).build());
     accents_header.append(&shown_label);
 
     let left = gtk::Box::builder()
@@ -212,8 +213,8 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(Acc
     left.append(&grid);
 
     // ---- Controls
-    let names: Vec<&str> = METHODS[..if subject.can_be_off { 3 } else { 2 }].to_vec();
-    let methods = adw::ComboRow::builder().title("Follow Accent").model(&gtk::StringList::new(&names)).selected(method).build();
+    let names: Vec<&str> = METHODS[..if subject.can_be_off { 3 } else { 2 }].iter().map(|m| tr(m)).collect();
+    let methods = adw::ComboRow::builder().title(tr("Follow Accent")).model(&gtk::StringList::new(&names)).selected(method).build();
     let method_group = adw::PreferencesGroup::new();
     method_group.add(&methods);
     let note = gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["dim-label", "caption"]).margin_start(3).margin_end(3).build();
@@ -227,15 +228,15 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(Acc
         scale.update_property(&[gtk::accessible::Property::Label(label)]);
         scale
     };
-    let from = scale(360.0, range.from, "First hue");
-    let to = scale(360.0, range.to, "Last hue");
-    let saturation = scale(100.0, range.saturation * 100.0, "Least saturation");
+    let from = scale(360.0, range.from, tr("First hue"));
+    let to = scale(360.0, range.to, tr("Last hue"));
+    let saturation = scale(100.0, range.saturation * 100.0, tr("Least saturation"));
     from.set_format_value_func(|_, v| format!("{v:.0}°"));
     to.set_format_value_func(|_, v| format!("{v:.0}°"));
     saturation.set_format_value_func(|_, v| format!("{v:.0}%"));
     let bar = gtk::DrawingArea::builder().content_height(34).margin_start(12).margin_end(12).margin_top(12).build();
     let rows = gtk::Grid::builder().column_spacing(6).margin_start(12).margin_end(6).margin_top(6).margin_bottom(6).build();
-    for (i, (label, scale)) in [("From", &from), ("To", &to), ("Saturation", &saturation)].into_iter().enumerate() {
+    for (i, (label, scale)) in [(tr("From"), &from), (tr("To"), &to), (tr("Saturation"), &saturation)].into_iter().enumerate() {
         rows.attach(&gtk::Label::builder().label(label).xalign(0.0).build(), 0, i as i32, 1, 1);
         rows.attach(scale, 1, i as i32, 1, 1);
     }
@@ -262,10 +263,10 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(Acc
         swatches.append(&chip);
     }
     let count = gtk::Label::builder().css_classes(["dim-label", "numeric"]).build();
-    let colors_group = adw::PreferencesGroup::builder().title("Colors That Change").build();
+    let colors_group = adw::PreferencesGroup::builder().title(tr("Colors That Change")).build();
     colors_group.set_header_suffix(Some(&count));
     if all_colors.is_empty() {
-        colors_group.add(&gtk::Label::builder().label("This icon has only greys").xalign(0.0).css_classes(["dim-label"]).build());
+        colors_group.add(&gtk::Label::builder().label(tr("This icon has only greys")).xalign(0.0).css_classes(["dim-label"]).build());
     } else {
         colors_group.add(&swatches);
     }
@@ -372,16 +373,16 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(Acc
     body.append(&left);
     body.append(&gtk::Separator::new(gtk::Orientation::Vertical));
     body.append(&right);
-    let cancel = gtk::Button::with_label("Cancel");
-    let done = gtk::Button::builder().label("Apply").css_classes(["suggested-action"]).build();
+    let cancel = gtk::Button::with_label(tr("Cancel"));
+    let done = gtk::Button::builder().label(tr("Apply")).css_classes(["suggested-action"]).build();
     let header = adw::HeaderBar::builder().show_end_title_buttons(false).show_start_title_buttons(false).build();
-    header.set_title_widget(Some(&adw::WindowTitle::new("Accent Color", &state.subject.title)));
+    header.set_title_widget(Some(&adw::WindowTitle::new(tr("Accent Color"), &state.subject.title)));
     header.pack_start(&cancel);
     header.pack_end(&done);
     let view = adw::ToolbarView::builder().content(&gtk::ScrolledWindow::builder().child(&body).build()).build();
     view.add_top_bar(&header);
     let dialog =
-        adw::Dialog::builder().title("Accent Color").content_width(1040).content_height(640).width_request(340).height_request(300).child(&view).build();
+        adw::Dialog::builder().title(tr("Accent Color")).content_width(1040).content_height(640).width_request(340).height_request(300).child(&view).build();
     let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 860sp").expect("a fixed condition"));
     narrow.add_setter(&body, "orientation", Some(&gtk::Orientation::Vertical.to_value()));
     dialog.add_breakpoint(narrow);

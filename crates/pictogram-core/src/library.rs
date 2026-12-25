@@ -71,7 +71,7 @@ impl Library {
         if Template::new(&base, svg).is_none() {
             let renamed = format!("shape-{base}");
             if Template::new(&renamed, svg).is_none() {
-                return Err(Error::BadSvg("it has no size, or isn’t an SVG".into()));
+                return Err(Error::BadSvg(crate::tr("it has no size, or isn’t an SVG").into()));
             }
             base = renamed;
         }
@@ -85,7 +85,7 @@ impl Library {
         fs::create_dir_all(&self.dir).map_err(|e| io(e, &self.dir))?;
         let path = self.path(&name);
         fs::write(&path, svg).map_err(|e| io(e, &path))?;
-        Template::new(&name, svg).ok_or_else(|| Error::BadSvg("it can’t be read back".into()))
+        Template::new(&name, svg).ok_or_else(|| Error::BadSvg(crate::tr("it can’t be read back").into()))
     }
 
     /// Where a background is kept.

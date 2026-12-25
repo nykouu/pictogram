@@ -98,23 +98,23 @@ impl ColorRole {
     }
 
     pub fn title(self) -> &'static str {
-        match self {
-            Self::Background => "Backdrop",
-            Self::Text => "Text",
-            Self::Accent => "Accent",
-            Self::Highlight => "Highlight",
-            Self::HighlightedText => "Text on Accent",
-            Self::PositiveText => "Positive",
-            Self::NeutralText => "Neutral",
-            Self::NegativeText => "Negative",
-            Self::ActiveText => "Active Text",
-            Self::Complement => "Complement",
-            Self::Contrast => "Contrast",
-            Self::ButtonText => "Button Text",
-            Self::ButtonBackground => "Button Background",
-            Self::ViewText => "View Text",
-            Self::ViewBackground => "View Background",
-        }
+        crate::tr(match self {
+            Self::Background => crate::n_("Backdrop"),
+            Self::Text => crate::n_("Text"),
+            Self::Accent => crate::n_("Accent"),
+            Self::Highlight => crate::n_("Highlight"),
+            Self::HighlightedText => crate::n_("Text on Accent"),
+            Self::PositiveText => crate::n_("Positive"),
+            Self::NeutralText => crate::n_("Neutral"),
+            Self::NegativeText => crate::n_("Negative"),
+            Self::ActiveText => crate::n_("Active Text"),
+            Self::Complement => crate::n_("Complement"),
+            Self::Contrast => crate::n_("Contrast"),
+            Self::ButtonText => crate::n_("Button Text"),
+            Self::ButtonBackground => crate::n_("Button Background"),
+            Self::ViewText => crate::n_("View Text"),
+            Self::ViewBackground => crate::n_("View Background"),
+        })
     }
 
     /// A short name for the command line.
@@ -305,11 +305,11 @@ pub enum SchemeProblem {
 impl SchemeProblem {
     pub fn text(&self) -> String {
         match self {
-            Self::NotMarked => "No shape is marked, so it keeps its own colors".to_owned(),
-            Self::NoSheet => "Shapes are marked, but the style sheet that gives them their colors is missing".to_owned(),
-            Self::ExtraRules => "The color sheet holds other rules, which a desktop throws away when it recolors".to_owned(),
-            Self::MissingColor(role) => format!("{} is used but the color sheet has no color for it", role.title()),
-            Self::FixedColors(colors) => format!("Colors that won’t change: {}", colors.join(", ")),
+            Self::NotMarked => crate::tr("No shape is marked, so it keeps its own colors").to_owned(),
+            Self::NoSheet => crate::tr("Shapes are marked, but the style sheet that gives them their colors is missing").to_owned(),
+            Self::ExtraRules => crate::tr("The color sheet holds other rules, which a desktop throws away when it recolors").to_owned(),
+            Self::MissingColor(role) => crate::trf("{0} is used but the color sheet has no color for it", &[&role.title()]),
+            Self::FixedColors(colors) => crate::trf("Colors that won’t change: {0}", &[&colors.join(", ")]),
         }
     }
 }
@@ -323,7 +323,7 @@ pub fn decode(bytes: &[u8]) -> Result<(String, bool)> {
         flate2::read::GzDecoder::new(bytes).take(64 << 20).read_to_string(&mut text).map_err(|e| Error::BadSvg(e.to_string()))?;
         return Ok((text, true));
     }
-    String::from_utf8(bytes.to_vec()).map(|t| (t, false)).map_err(|_| Error::BadSvg("it isn’t text".into()))
+    String::from_utf8(bytes.to_vec()).map(|t| (t, false)).map_err(|_| Error::BadSvg(crate::tr("it isn’t text").into()))
 }
 
 fn encode(text: String, compressed: bool) -> Vec<u8> {
@@ -627,7 +627,7 @@ impl Matcher {
         let (text, _) = decode(bytes)?;
         let doc = parse(&text)?;
         let d = Drawing::new(&text, &doc);
-        let (node, _) = *d.shapes.get(index).ok_or_else(|| Error::BadSvg(format!("it has no shape {index}")))?;
+        let (node, _) = *d.shapes.get(index).ok_or_else(|| Error::BadSvg(crate::trf("it has no shape {0}", &[&index])))?;
         Ok((!GROUPS.contains(&node.tag_name().name())).then(|| Self::Shape(geometry(node))))
     }
 
@@ -881,7 +881,7 @@ pub fn mark_with(bytes: &[u8], shapes: &[usize], role: Option<ColorRole>, shadin
     let doc = parse(&text)?;
     let d = Drawing::new(&text, &doc);
     if let Some(bad) = shapes.iter().find(|i| **i >= d.shapes.len()) {
-        return Err(Error::BadSvg(format!("it has no shape {bad}")));
+        return Err(Error::BadSvg(crate::trf("it has no shape {0}", &[&bad])));
     }
     let mut edits: Vec<Edit> = Vec::new();
     let mut new_classes: HashMap<usize, Option<ColorRole>> = HashMap::new();

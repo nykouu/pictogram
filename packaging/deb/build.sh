@@ -13,7 +13,7 @@ cd "$ROOT"
 if [ "${1:-}" = deps ]; then
     export DEBIAN_FRONTEND=noninteractive
     apt-get update
-    apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config dpkg-dev python3 \
+    apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config dpkg-dev python3 gettext \
         libgtk-4-dev libadwaita-1-dev libxml2-dev desktop-file-utils appstream
     exit 0
 fi
@@ -25,6 +25,7 @@ fi
 command -v cargo-deb >/dev/null || cargo install --locked cargo-deb
 # The command-line program goes in the same package.
 cargo build --release --locked -p pictogram-cli
+po/build.sh
 . /etc/os-release
 if [ "$ID" = ubuntu ]; then
     cargo deb --locked -p pictogram-app --deb-revision "1~$VERSION_CODENAME"

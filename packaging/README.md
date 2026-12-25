@@ -64,8 +64,9 @@ packaging/ci/install-test.sh out                               # install and try
 ## Each format
 
 - **`install.sh`** puts a built Pictogram in place for packages
-  (`--destdir DIR --prefix /usr`). It builds nothing. To install it just for
-  yourself, use `scripts/install-local.sh` (`--remove` undoes it).
+  (`--destdir DIR --prefix /usr`). It builds nothing but the translations,
+  with `po/build.sh`, which needs `msgfmt` from gettext. To install it just
+  for yourself, use `scripts/install-local.sh` (`--remove` undoes it).
 - **Debian / Ubuntu:** `cargo deb -p pictogram-app`, configured in
   `crates/pictogram-app/Cargo.toml` (`[package.metadata.deb]`). Library
   dependencies are worked out from both programs, plus minimums for GTK and

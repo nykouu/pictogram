@@ -1,5 +1,6 @@
 //! Turns a pack into the entries that the grid shows.
 
+use pictogram_core::{n_, tr};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use adw::subclass::prelude::*;
@@ -43,12 +44,12 @@ impl Category {
 
     pub fn title(self) -> &'static str {
         match self {
-            Self::Apps => "Apps",
-            Self::Folders => "Folders",
-            Self::FileTypes => "File Types",
-            Self::Devices => "Devices",
-            Self::Other => "Other",
-            Self::Symbolic => "Symbolic",
+            Self::Apps => tr("Apps"),
+            Self::Folders => tr("Folders"),
+            Self::FileTypes => tr("File Types"),
+            Self::Devices => tr("Devices"),
+            Self::Other => tr("Other"),
+            Self::Symbolic => tr("Symbolic"),
         }
     }
 
@@ -149,44 +150,44 @@ const STANDARD: [(Category, &[(&str, &str)]); 2] = [
     (
         Category::Folders,
         &[
-            ("folder", "Folder"),
-            ("folder-open", "Open Folder"),
-            ("folder-documents", "Documents"),
-            ("folder-download", "Downloads"),
-            ("folder-music", "Music"),
-            ("folder-pictures", "Pictures"),
-            ("folder-videos", "Videos"),
-            ("folder-publicshare", "Public"),
-            ("folder-templates", "Templates"),
-            ("folder-remote", "Remote Folder"),
-            ("user-home", "Home"),
-            ("user-desktop", "Desktop"),
-            ("user-bookmarks", "Bookmarks"),
-            ("user-trash", "Empty Trash"),
-            ("user-trash-full", "Full Trash"),
-            ("network-server", "Server"),
-            ("network-workgroup", "Network"),
+            ("folder", n_("Folder")),
+            ("folder-open", n_("Open Folder")),
+            ("folder-documents", n_("Documents")),
+            ("folder-download", n_("Downloads")),
+            ("folder-music", n_("Music")),
+            ("folder-pictures", n_("Pictures")),
+            ("folder-videos", n_("Videos")),
+            ("folder-publicshare", n_("Public")),
+            ("folder-templates", n_("Templates")),
+            ("folder-remote", n_("Remote Folder")),
+            ("user-home", n_("Home")),
+            ("user-desktop", n_("Desktop")),
+            ("user-bookmarks", n_("Bookmarks")),
+            ("user-trash", n_("Empty Trash")),
+            ("user-trash-full", n_("Full Trash")),
+            ("network-server", n_("Server")),
+            ("network-workgroup", n_("Network")),
         ],
     ),
     (
         Category::FileTypes,
         &[
-            ("text-x-generic", "Text"),
-            ("text-html", "Web Page"),
-            ("text-x-script", "Script"),
-            ("application-x-executable", "Program"),
-            ("application-pdf", "PDF"),
-            ("application-certificate", "Certificate"),
-            ("image-x-generic", "Image"),
-            ("audio-x-generic", "Audio"),
-            ("video-x-generic", "Video"),
-            ("font-x-generic", "Font"),
-            ("package-x-generic", "Archive"),
-            ("x-office-document", "Document"),
-            ("x-office-spreadsheet", "Spreadsheet"),
-            ("x-office-presentation", "Presentation"),
-            ("x-office-drawing", "Drawing"),
-            ("x-office-calendar", "Calendar"),
+            ("text-x-generic", n_("Text")),
+            ("text-html", n_("Web Page")),
+            ("text-x-script", n_("Script")),
+            ("application-x-executable", n_("Program")),
+            ("application-pdf", n_("PDF")),
+            ("application-certificate", n_("Certificate")),
+            ("image-x-generic", n_("Image")),
+            ("audio-x-generic", n_("Audio")),
+            ("video-x-generic", n_("Video")),
+            ("font-x-generic", n_("Font")),
+            ("package-x-generic", n_("Archive")),
+            ("x-office-document", n_("Document")),
+            ("x-office-spreadsheet", n_("Spreadsheet")),
+            ("x-office-presentation", n_("Presentation")),
+            ("x-office-drawing", n_("Drawing")),
+            ("x-office-calendar", n_("Calendar")),
         ],
     ),
 ];
@@ -273,7 +274,7 @@ pub fn build(pack: &Pack, apps: &InstalledApps) -> Vec<Entry> {
         .collect();
 
     let wanted = std::iter::once((Category::Apps, apps.iter().map(|(icon, title)| (icon.as_str(), title.as_str())).collect::<Vec<_>>()))
-        .chain(STANDARD.into_iter().map(|(category, names)| (category, names.to_vec())));
+        .chain(STANDARD.into_iter().map(|(category, names)| (category, names.iter().map(|(icon, title)| (*icon, tr(title))).collect())));
     for (category, names) in wanted {
         let Some(home) = home_for(pack, category) else { continue };
         let missing = names.into_iter().filter(|(icon, _)| !covered.contains(&(category, (*icon).to_owned())));

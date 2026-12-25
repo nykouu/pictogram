@@ -26,6 +26,11 @@ jobs:
         run: . "$HOME/.cargo/env" && cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Tests
         run: . "$HOME/.cargo/env" && cargo test --locked --workspace
+      - name: Translations
+        run: |
+          for po in po/*.po; do msgfmt --check -o /dev/null "$po"; done
+          python3 po/extract.py
+          git diff --exit-code po/pictogram.pot || { echo "po/pictogram.pot is out of date: run python3 po/extract.py" >&2; exit 1; }
       - name: The Flatpak's list of crates matches Cargo.lock
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
