@@ -7,7 +7,7 @@ use std::{
 
 use adw::prelude::*;
 use gtk::{cairo, gdk, gio, glib};
-use pictogram_core::{logo_canvas, Background, BuildSide, Composer, Recipe, Source};
+use pictogram_core::{logo_canvas, Background, BuildSide, Composer, Library, Recipe, Source, Template};
 
 use crate::{icon_image::IconImage, render::Ink};
 
@@ -21,12 +21,16 @@ pub struct Subject {
     pub can_be_dark: bool,
     /// Other icons of the pack to compare with, light and dark.
     pub others: Vec<(Source, Source)>,
+    /// Backgrounds of the user's own, for every pack.
+    pub library: Option<Library>,
 }
 
 pub struct Built {
     pub name: Option<String>,
     pub recipe: Recipe,
     pub logo: String,
+    /// The user's own backgrounds, for one the recipe uses to be copied into the pack.
+    pub library: Vec<Template>,
 }
 
 /// Gives back what is wrong, to be shown in the dialog.
@@ -37,7 +41,13 @@ const DARK: &str = "app-template-black";
 const SIZE: f64 = 0.7;
 
 struct State {
-    composer: Composer,
+    /// The pack's backgrounds, then the library's.
+    composer: RefCell<Composer>,
+    /// How many of them are the pack's.
+    from_pack: usize,
+    library: Option<Library>,
+    /// What each side starts on, for when its background is taken away.
+    defaults: [BuildSide; 2],
     recipe: RefCell<Recipe>,
     logo: RefCell<Option<String>>,
     /// Kept while the dark version is switched off.
@@ -57,6 +67,8 @@ struct State {
     side_tabs: gtk::Box,
     backgrounds: gtk::FlowBox,
     own_image: IconImage,
+    own_tile: gtk::Overlay,
+    toasts: adw::ToastOverlay,
     top: gtk::ColorDialogButton,
     bottom: gtk::ColorDialogButton,
     own_row: gtk::Box,
@@ -96,8 +108,8 @@ impl State {
         let mut problem = None;
         let mut picture = |side: &BuildSide| {
             let made = match &*logo {
-                Some(logo) => self.composer.compose(side, &recipe, logo),
-                None => self.composer.background(&side.background),
+                Some(logo) => self.composer.borrow().compose(side, &recipe, logo),
+                None => self.composer.borrow().background(&side.background),
             };
             match made {
                 Ok(svg) => Some((Source::Memory(svg.into_bytes().into()), Ink::AsDrawn)),
@@ -129,8 +141,8 @@ impl State {
         self.updating.set(true);
         let side = self.side();
         let at = match &side.background {
-            Background::Template(name) => self.composer.templates.iter().position(|t| t.name == *name),
-            Background::Colors { .. } => Some(self.composer.templates.len()),
+            Background::Template(name) => self.composer.borrow().templates.iter().position(|t| t.name == *name),
+            Background::Colors { .. } => Some(self.composer.borrow().templates.len()),
         };
         match at.and_then(|i| self.backgrounds.child_at_index(i as i32)) {
             Some(child) => self.backgrounds.select_child(&child),
@@ -149,8 +161,168 @@ impl State {
 
     fn draw_own(&self) {
         let (top, bottom) = self.own.borrow()[usize::from(self.on_dark.get())].clone();
-        let svg = self.composer.background(&Background::Colors { top, bottom }).ok();
+        let svg = self.composer.borrow().background(&Background::Colors { top, bottom }).ok();
         self.own_image.show(svg.map(|s| (Source::Memory(s.into_bytes().into()), Ink::AsDrawn)));
+    }
+
+    /// Puts the backgrounds into the grid: the pack's, the library's with a
+    /// button to take each away, one's own colors, and a tile to add more.
+    fn fill_backgrounds(self: &Rc<Self>) {
+        self.updating.set(true);
+        while let Some(child) = self.backgrounds.first_child() {
+            self.backgrounds.remove(&child);
+        }
+        let choice = |title: &str, image: &gtk::Widget| {
+            let child = gtk::FlowBoxChild::builder().child(image).tooltip_text(title).build();
+            child.update_property(&[gtk::accessible::Property::Label(title)]);
+            self.backgrounds.append(&child);
+            child
+        };
+        let templates = self.composer.borrow().templates.clone();
+        for (i, template) in templates.iter().enumerate() {
+            let image = IconImage::new(48);
+            image.show(Some((Source::Memory(template.svg.as_bytes().into()), Ink::AsDrawn)));
+            if i < self.from_pack {
+                choice(&template.title, image.upcast_ref());
+                continue;
+            }
+            let tile = gtk::Overlay::builder().child(&image).build();
+            let remove = gtk::Button::builder()
+                .icon_name("window-close-symbolic")
+                .halign(gtk::Align::End)
+                .valign(gtk::Align::Start)
+                .tooltip_text("Remove From Your Shapes")
+                .css_classes(["circular", "osd", "remove-shape"])
+                .build();
+            remove.update_property(&[gtk::accessible::Property::Label(&format!("Remove {}", template.title))]);
+            tile.add_overlay(&remove);
+            let child = choice(&template.title, tile.upcast_ref());
+            child.add_css_class("library-shape");
+            let (s, name) = (Rc::downgrade(self), template.name.clone());
+            remove.connect_clicked(move |_| {
+                if let Some(s) = s.upgrade() {
+                    s.remove_shape(&name);
+                }
+            });
+        }
+        choice("Your Own Colors", self.own_tile.upcast_ref());
+        if self.library.is_some() {
+            let add = gtk::Button::builder().icon_name("list-add-symbolic").css_classes(["flat", "add-shape"]).tooltip_text("Add Shapes…").build();
+            add.update_property(&[gtk::accessible::Property::Label("Add shapes")]);
+            let s = Rc::downgrade(self);
+            add.connect_clicked(move |button| {
+                if let Some(s) = s.upgrade() {
+                    s.choose_shapes(button.upcast_ref());
+                }
+            });
+            choice("Add Shapes…", add.upcast_ref());
+        }
+        self.updating.set(false);
+        self.show_side();
+    }
+
+    /// Asks for SVG files to keep as shapes.
+    fn choose_shapes(self: &Rc<Self>, from: &gtk::Widget) {
+        let (s, window) = (self.clone(), from.root().and_downcast::<gtk::Window>());
+        glib::spawn_future_local(async move {
+            let filter = gtk::FileFilter::new();
+            filter.set_name(Some("SVG Images"));
+            filter.add_mime_type("image/svg+xml");
+            let filters = gio::ListStore::new::<gtk::FileFilter>();
+            filters.append(&filter);
+            let dialog = gtk::FileDialog::builder().title("Add Shapes").accept_label("Add").modal(true).filters(&filters).build();
+            if let Ok(files) = dialog.open_multiple_future(window.as_ref()).await {
+                s.add_shapes(files.iter::<gio::File>().flatten().collect()).await;
+            }
+        });
+    }
+
+    /// Keeps the files as shapes for every pack, and puts the side being
+    /// built on the last one.
+    async fn add_shapes(self: &Rc<Self>, files: Vec<gio::File>) {
+        let Some(library) = self.library.clone() else { return };
+        let mut added = None;
+        let mut problems = Vec::new();
+        for file in files {
+            let name = file.basename().map(|n| n.display().to_string()).unwrap_or_default();
+            let kept = match file.load_contents_future().await {
+                Ok((bytes, _)) => match std::str::from_utf8(&bytes) {
+                    Ok(text) => {
+                        let pack: Vec<String> = self.composer.borrow().templates[..self.from_pack].iter().map(|t| t.name.clone()).collect();
+                        library.add(&name, text, &pack.iter().map(String::as_str).collect::<Vec<_>>()).map_err(|e| e.to_string())
+                    }
+                    Err(_) => Err("it isn’t an SVG".to_owned()),
+                },
+                Err(error) => Err(error.message().to_owned()),
+            };
+            match kept {
+                Ok(template) => added = Some(template.name),
+                Err(error) => problems.push(format!("Couldn’t add “{name}”: {error}")),
+            }
+        }
+        self.reload_library();
+        if let Some(name) = added {
+            self.change_side(|side| side.background = Background::Template(name));
+            self.show_side();
+        }
+        self.say(&problems.join("\n"));
+    }
+
+    /// Takes a shape out of the library, into the trash where there is one.
+    /// A side built on it goes back to where it started.
+    fn remove_shape(self: &Rc<Self>, name: &str) {
+        let Some(library) = self.library.clone() else { return };
+        let Some(template) = self.composer.borrow().templates.iter().find(|t| t.name == name).cloned() else { return };
+        let title = template.title.clone();
+        let file = gio::File::for_path(library.path(name));
+        let (s, name) = (self.clone(), name.to_owned());
+        glib::spawn_future_local(async move {
+            let gone = match file.trash_future(glib::Priority::DEFAULT).await {
+                Ok(()) => Ok(()),
+                Err(_) => library.remove(&name).map_err(|e| e.to_string()),
+            };
+            match gone {
+                Ok(()) => {
+                    let uses = |side: &BuildSide| side.background == Background::Template(name.clone());
+                    let light = uses(&s.recipe.borrow().light);
+                    if light {
+                        s.recipe.borrow_mut().light = s.defaults[0].clone();
+                    }
+                    if uses(&s.dark.borrow()) {
+                        s.dark.replace(s.defaults[1].clone());
+                        let mut recipe = s.recipe.borrow_mut();
+                        if recipe.dark.is_some() {
+                            recipe.dark = Some(s.defaults[1].clone());
+                        }
+                    }
+                    s.reload_library();
+                    s.draw();
+                    let toast = adw::Toast::builder().title(format!("“{title}” removed from your shapes")).button_label("Undo").build();
+                    let back = Rc::downgrade(&s);
+                    toast.connect_button_clicked(move |_| {
+                        let Some(s) = back.upgrade() else { return };
+                        match library.add(&format!("{}.svg", template.name), &template.svg, &[]) {
+                            Ok(_) => s.reload_library(),
+                            Err(error) => s.say(&format!("Couldn’t put “{}” back: {error}", template.title)),
+                        }
+                    });
+                    s.toasts.add_toast(toast);
+                }
+                Err(error) => s.say(&format!("Couldn’t remove “{title}”: {error}")),
+            }
+        });
+    }
+
+    /// Reads the library again and shows it.
+    fn reload_library(self: &Rc<Self>) {
+        {
+            let mut composer = self.composer.borrow_mut();
+            composer.templates.truncate(self.from_pack);
+            let pack: Vec<String> = composer.templates.iter().map(|t| t.name.clone()).collect();
+            let more = self.library.as_ref().map(Library::templates).unwrap_or_default();
+            composer.templates.extend(more.into_iter().filter(|t| !pack.contains(&t.name)));
+        }
+        self.fill_backgrounds();
     }
 
     fn take_logo(self: &Rc<Self>, name: &str, bytes: &[u8]) {
@@ -158,7 +330,7 @@ impl State {
             logo_canvas(text).map_err(|e| e.to_string())?;
             // Find the drawn part first, so a logo off to one side of its canvas is still centered.
             let recipe = Recipe { crop: drawn_part(text), ..self.recipe.borrow().clone() };
-            self.composer.compose(&recipe.light, &recipe, text).map_err(|e| e.to_string())?;
+            self.composer.borrow().compose(&recipe.light, &recipe, text).map_err(|e| e.to_string())?;
             Ok((recipe, text.to_owned()))
         });
         match taken {
@@ -212,7 +384,7 @@ fn hex(color: gdk::RGBA) -> String {
 
 pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Built) -> Result<(), String> + 'static) {
     let apply: Apply = Box::new(apply);
-    let Subject { title, composer, recipe, edited_since, can_be_dark, others } = subject;
+    let Subject { title, mut composer, recipe, edited_since, can_be_dark, others, library } = subject;
     let start = |name: &str, (top, bottom): (&str, &str)| {
         let has = composer.templates.iter().any(|t| t.name == name);
         let own = Background::Colors { top: top.into(), bottom: bottom.into() };
@@ -231,6 +403,11 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
         Background::Template(_) => (default.0.to_owned(), default.1.to_owned()),
     };
     let own = [own_of(&recipe.light, ("#62a0ea", "#1c71d8")), own_of(&dark, ("#525252", "#363636"))];
+    let defaults = [start(LIGHT, ("#fdfcfc", "#f1efeb")), start(DARK, ("#525252", "#363636"))];
+    let from_pack = composer.templates.len();
+    let pack_names: Vec<String> = composer.templates.iter().map(|t| t.name.clone()).collect();
+    let more = library.as_ref().map(Library::templates).unwrap_or_default();
+    composer.templates.extend(more.into_iter().filter(|t| !pack_names.contains(&t.name)));
 
     // ---- Preview
     let sides: &[(&str, &str)] = if can_be_dark { &[("light-side", "Light"), ("dark-side", "Dark")] } else { &[("light-side", "Preview")] };
@@ -340,22 +517,11 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
         .row_spacing(2)
         .css_classes(["background-grid"])
         .build();
-    let choice = |title: &str, image: &gtk::Widget| {
-        let child = gtk::FlowBoxChild::builder().child(image).tooltip_text(title).build();
-        child.update_property(&[gtk::accessible::Property::Label(title)]);
-        backgrounds.append(&child);
-    };
-    for template in &composer.templates {
-        let image = IconImage::new(48);
-        image.show(Some((Source::Memory(template.svg.as_bytes().into()), Ink::AsDrawn)));
-        choice(&template.title, image.upcast_ref());
-    }
     let own_image = IconImage::new(48);
     let own_tile = gtk::Overlay::builder().child(&own_image).build();
     own_tile.add_overlay(
         &gtk::Image::builder().icon_name("color-select-symbolic").halign(gtk::Align::Center).valign(gtk::Align::Center).css_classes(["own-colors"]).build(),
     );
-    choice("Your Own Colors", own_tile.upcast_ref());
 
     let picker = |label: &str| {
         let button = gtk::ColorDialogButton::new(Some(gtk::ColorDialog::builder().with_alpha(false).title(label).build()));
@@ -430,11 +596,15 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
     right.append(&place_box);
     let right = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).width_request(350).child(&right).build();
 
+    let toasts = adw::ToastOverlay::new();
     let cancel = gtk::Button::with_label("Cancel");
     let done = gtk::Button::builder().label(if title.is_none() { "Add to Pack" } else { "Apply" }).css_classes(["suggested-action"]).build();
 
     let state = Rc::new(State {
-        composer,
+        composer: RefCell::new(composer),
+        from_pack,
+        library,
+        defaults,
         recipe: RefCell::new(recipe),
         logo: RefCell::new(logo),
         dark: RefCell::new(dark),
@@ -451,6 +621,8 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
         side_tabs: side_tabs.clone(),
         backgrounds: backgrounds.clone(),
         own_image,
+        own_tile,
+        toasts: toasts.clone(),
         top: top.clone(),
         bottom: bottom.clone(),
         own_row,
@@ -520,7 +692,15 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
     backgrounds.connect_selected_children_changed(move |grid| {
         let Some(s) = s.upgrade().filter(|s| !s.updating.get()) else { return };
         let Some(child) = grid.selected_children().first().cloned() else { return };
-        let background = match s.composer.templates.get(child.index() as usize) {
+        let (at, count) = (child.index() as usize, s.composer.borrow().templates.len());
+        // The tile for adding shapes isn't a background to be on.
+        if at > count {
+            s.show_side();
+            s.choose_shapes(grid.upcast_ref());
+            return;
+        }
+        let template = s.composer.borrow().templates.get(at).cloned();
+        let background = match template {
             Some(template) => Background::Template(template.name.clone()),
             None => {
                 let (top, bottom) = s.own.borrow()[usize::from(s.on_dark.get())].clone();
@@ -530,6 +710,31 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
         s.own_row.set_visible(matches!(background, Background::Colors { .. }));
         s.change_side(|side| side.background = background);
     });
+    // SVG files dropped on the backgrounds become shapes of one's own.
+    let target = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
+    let s = Rc::downgrade(&state);
+    target.connect_drop(move |_, value, _, _| {
+        let files = value.get::<gdk::FileList>().map(|l| l.files()).unwrap_or_default();
+        let Some(s) = s.upgrade().filter(|s| s.library.is_some() && !files.is_empty()) else { return false };
+        glib::spawn_future_local(async move { s.add_shapes(files).await });
+        true
+    });
+    backgrounds.add_controller(target);
+    let keys = gtk::EventControllerKey::new();
+    let s = Rc::downgrade(&state);
+    keys.connect_key_pressed(move |_, key, _, _| {
+        let Some(s) = s.upgrade() else { return glib::Propagation::Proceed };
+        let at = s.backgrounds.selected_children().first().map(|c| c.index() as usize);
+        let name = at.filter(|i| *i >= s.from_pack).and_then(|i| s.composer.borrow().templates.get(i).map(|t| t.name.clone()));
+        match name {
+            Some(name) if key == gdk::Key::Delete || key == gdk::Key::KP_Delete => {
+                s.remove_shape(&name);
+                glib::Propagation::Stop
+            }
+            _ => glib::Propagation::Proceed,
+        }
+    });
+    backgrounds.add_controller(keys);
     for button in [&top, &bottom] {
         let s = Rc::downgrade(&state);
         button.connect_rgba_notify(move |_| {
@@ -584,7 +789,8 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
     header.pack_end(&done);
     let view = adw::ToolbarView::builder().content(&gtk::ScrolledWindow::builder().child(&body).build()).build();
     view.add_top_bar(&header);
-    let dialog = adw::Dialog::builder().title(heading).content_width(1060).content_height(720).width_request(340).height_request(300).child(&view).build();
+    toasts.set_child(Some(&view));
+    let dialog = adw::Dialog::builder().title(heading).content_width(1060).content_height(720).width_request(340).height_request(300).child(&toasts).build();
     let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 860sp").expect("a fixed condition"));
     narrow.add_setter(&body, "orientation", Some(&gtk::Orientation::Vertical.to_value()));
     dialog.add_breakpoint(narrow);
@@ -599,7 +805,8 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
         let Some(s) = s.upgrade() else { return };
         let Some(logo) = s.logo.borrow().clone() else { return };
         let name = s.asks_name.then(|| icon_name(&s.name));
-        let built = Built { name, recipe: s.recipe.borrow().clone(), logo };
+        let library = s.composer.borrow().templates[s.from_pack..].to_vec();
+        let built = Built { name, recipe: s.recipe.borrow().clone(), logo, library };
         match (apply(&built), d.upgrade()) {
             (Ok(()), Some(d)) => drop(d.close()),
             (Err(error), _) => s.say(&error),
@@ -609,7 +816,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, subject: Subject, apply: impl Fn(&Bu
     // The widgets only hold the state weakly, so the dialog keeps it alive.
     let keep = RefCell::new(Some(state.clone()));
     dialog.connect_closed(move |_| drop(keep.take()));
-    state.show_side();
+    state.fill_backgrounds();
     state.draw();
     dialog.present(Some(parent));
 }

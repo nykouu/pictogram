@@ -5,7 +5,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use pictogram_core::scheme::{Matcher, Shading};
 
 use pictogram_core::{
-    AccentRule, Background, BuildSide, ColorRole, Drawing, ExportOptions, HueRange, IconId, LayoutKind, Pack, Recipe, Side, View, STANDARD_CURSORS,
+    AccentRule, Background, BuildSide, ColorRole, Drawing, ExportOptions, HueRange, IconId, LayoutKind, Library, Pack, Recipe, Side, View, STANDARD_CURSORS,
 };
 
 /// Inspect, edit and export Linux icon packs
@@ -41,8 +41,12 @@ enum Command {
         #[arg(long)]
         dark: bool,
     },
-    /// List the backgrounds that icons can be built on
+    /// List the backgrounds that icons can be built on: the pack's, then your library's
     Backgrounds { pack: PathBuf },
+    /// Keep an SVG as a background for every pack, in your own library
+    AddBackground { file: PathBuf },
+    /// Stop keeping a background of your library. Icons built on it keep their copy
+    RemoveBackground { name: String },
     /// Build an icon from a background and a logo, new or in place of another
     Build {
         pack: PathBuf,
@@ -290,7 +294,21 @@ fn main() -> Result<()> {
                 println!("still the old picture in: {}", report.outdated_accents.join(", "));
             }
         }
-        Command::Backgrounds { pack } => Pack::open(pack)?.composer().templates.iter().for_each(|t| println!("{}\t{}", t.name, t.title)),
+        Command::Backgrounds { pack } => {
+            let composer = Pack::open(pack)?.composer();
+            composer.templates.iter().for_each(|t| println!("{}\t{}", t.name, t.title));
+            for t in library()?.templates().iter().filter(|t| !composer.templates.iter().any(|p| p.name == t.name)) {
+                println!("{}\t{}\t(your library)", t.name, t.title);
+            }
+        }
+        Command::AddBackground { file } => {
+            let text = std::fs::read_to_string(&file).with_context(|| file.display().to_string())?;
+            let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let library = library()?;
+            let template = library.add(&name, &text, &[])?;
+            println!("{}\t{}", template.name, library.path(&template.name).display());
+        }
+        Command::RemoveBackground { name } => library()?.remove(&name)?,
         Command::Build { pack, icon, logo, background, dark_background, logo_color, dark_logo_color, size } => {
             let mut pack = Pack::open(pack)?;
             let text = std::fs::read_to_string(&logo).with_context(|| logo.display().to_string())?;
@@ -303,7 +321,8 @@ fn main() -> Result<()> {
                 y: 0.0,
                 crop: None,
             };
-            pack.build(&id, &recipe, &text)?;
+            let more = Library::user().map(|l| l.templates()).unwrap_or_default();
+            pack.build_with(&id, &recipe, &text, &more)?;
             save(&mut pack)?;
         }
         Command::New { folder, name } => println!("{}", Pack::create(folder, &name)?.root().display()),
@@ -577,4 +596,9 @@ fn shading(keep: bool) -> Shading {
     } else {
         Shading::Flat
     }
+}
+
+/// The user's own backgrounds, kept for every pack.
+fn library() -> Result<Library> {
+    Library::user().context("no home folder is known, so there is no library of backgrounds")
 }

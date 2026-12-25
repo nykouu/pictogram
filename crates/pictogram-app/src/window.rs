@@ -1492,6 +1492,7 @@ impl Window {
                 can_be_dark: pack.can_be_dark(dir),
                 others: others.take(9).collect(),
                 recipe,
+                library: Some(pictogram_core::Library::new(glib::user_data_dir().join("pictogram/backgrounds"))),
             }
         };
         let this = self.clone();
@@ -1511,7 +1512,7 @@ impl Window {
                         id
                     }
                 };
-                pack.build(&id, &built.recipe, &built.logo).map(|()| id)
+                pack.build_with(&id, &built.recipe, &built.logo, &built.library).map(|()| id)
             };
             let id = result.map_err(|e| sentence(&e))?;
             this.rebuild();

@@ -17,7 +17,7 @@ use crate::{
     scheme::{self, ColorRole, Scheme, SchemeProblem, Shading},
     settings::{Planned, Settings, SETTINGS_FILE},
     tree::Tree,
-    BuildSide, Composer, Error, IconId, IndexTheme, Layer, Layout, Node, Recipe, Resolution, Result, Role, Template, Variant, View,
+    Background, BuildSide, Composer, Error, IconId, IndexTheme, Layer, Layout, Node, Recipe, Resolution, Result, Role, Template, Variant, View,
 };
 
 /// Where backgrounds are looked for: one's own first, then Adwair's place.
@@ -378,10 +378,27 @@ impl Pack {
     /// Builds an icon, new or in place of the one that is there. The logo is
     /// kept in the pack beside the recipe, so both can be changed later.
     pub fn build(&mut self, id: &IconId, recipe: &Recipe, logo: &str) -> Result<()> {
-        let composer = self.composer();
+        self.build_with(id, recipe, logo, &[])
+    }
+
+    /// [`Pack::build`], also able to use backgrounds from outside the pack,
+    /// such as the user's [`Library`](crate::Library). One that is used is
+    /// copied into the pack, so it can be built again without them.
+    pub fn build_with(&mut self, id: &IconId, recipe: &Recipe, logo: &str, more: &[Template]) -> Result<()> {
+        let mut composer = self.composer();
+        let mut edits = Vec::new();
+        for side in std::iter::once(&recipe.light).chain(&recipe.dark) {
+            let Background::Template(name) = &side.background else { continue };
+            if composer.templates.iter().any(|t| t.name == *name) {
+                continue;
+            }
+            if let Some(template) = more.iter().find(|t| t.name == *name) {
+                edits.push((format!("{}/{name}.svg", TEMPLATE_DIRS[0]), Some(Content::File(template.svg.as_bytes().into()))));
+                composer.templates.push(template.clone());
+            }
+        }
         let light = composer.compose(&recipe.light, recipe, logo)?;
         let dark = recipe.dark.as_ref().map(|side| composer.compose(side, recipe, logo)).transpose()?;
-        let mut edits = Vec::new();
         let id = match self.light_view().resolve(id) {
             Resolution::Drawing(target) => {
                 self.replace_edits(&target, Side::Light, light.as_bytes(), &mut edits)?;

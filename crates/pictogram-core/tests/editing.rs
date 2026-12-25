@@ -349,6 +349,46 @@ fn building_over_an_icon_keeps_its_names_and_accents() {
 }
 
 #[test]
+fn shapes_of_ones_own_are_kept_for_every_pack() {
+    let home = tempfile::tempdir().unwrap();
+    let library = Library::new(home.path().join("backgrounds"));
+    assert!(library.templates().is_empty(), "a library not made yet holds nothing");
+    let tile = String::from_utf8(svg("round tile")).unwrap();
+    let added = library.add("My Round Tile.svg", &tile, &[]).unwrap();
+    assert_eq!((added.name.as_str(), added.title.as_str()), ("my-round-tile", "My Round Tile"));
+    assert_eq!(library.add("again.svg", &tile, &[]).unwrap().name, "my-round-tile", "the same drawing is kept once");
+    let other = String::from_utf8(svg("square tile")).unwrap();
+    assert_eq!(library.add("my round tile.svg", &other, &[]).unwrap().name, "my-round-tile-2");
+    assert_eq!(library.add("app-template-white.svg", &String::from_utf8(svg("3")).unwrap(), &["app-template-white"]).unwrap().name, "app-template-white-2");
+    // Names packs keep for other drawings still list.
+    assert_eq!(library.add("folder.svg", &String::from_utf8(svg("4")).unwrap(), &[]).unwrap().name, "shape-folder");
+    assert!(library.add("broken.svg", "<svg", &[]).is_err());
+    assert_eq!(library.templates().len(), 4);
+    library.remove("my-round-tile-2").unwrap();
+    assert_eq!(library.templates().iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["app-template-white-2", "my-round-tile", "shape-folder"]);
+}
+
+#[test]
+fn an_icon_built_on_a_shape_of_ones_own_takes_a_copy_into_the_pack() {
+    let (d, mut pack) = open_with_template();
+    let home = tempfile::tempdir().unwrap();
+    let library = Library::new(home.path());
+    let shape = library.add("round.svg", &String::from_utf8(svg("round tile")).unwrap(), &[]).unwrap();
+    let mine = Recipe { light: BuildSide { background: Background::Template(shape.name.clone()), logo_color: None }, ..recipe(false) };
+    let new = id("apps/scalable/new.svg");
+    assert!(matches!(pack.build(&new, &mine, LOGO), Err(Error::NoSuchTemplate(_))), "without the library, it isn't known");
+    let before = snapshot(d.path());
+    pack.build_with(&new, &mine, LOGO, &library.templates()).unwrap();
+    pack.save().unwrap();
+    assert!(changed(&before, &snapshot(d.path())).contains(&"pictogram/templates/round.svg".to_owned()));
+    // With the shape gone from the library, the pack still builds it.
+    library.remove("round").unwrap();
+    let mut pack = Pack::open(d.path()).unwrap();
+    assert!(pack.composer().templates.iter().any(|t| t.name == "round"));
+    pack.build(&new, &Recipe { size: 0.5, ..mine }, LOGO).unwrap();
+}
+
+#[test]
 fn a_recipe_that_cannot_work_changes_nothing() {
     let (_d, mut pack) = open();
     let new = id("apps/scalable/new.svg");
