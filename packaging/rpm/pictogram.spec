@@ -2,7 +2,7 @@
 # Fedora and openSUSE. Builds offline from the source tarball and a tarball of
 # vendored crates; packaging/rpm/make-sources.sh makes both.
 Name:           pictogram
-Version:        0.1.0
+Version:        0.2.0
 Release:        1%{?dist}
 Summary:        Edit icon packs and cursor themes
 # Pictogram is GPL-3.0-or-later; the vendored Rust crates are
@@ -66,5 +66,8 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.nykouu.Pict
 %{_datadir}/icons/hicolor/*/apps/io.github.nykouu.Pictogram.*
 
 %changelog
+* Mon Dec 28 2026 nykouu <nykouu@users.noreply.github.com> - 0.2.0-1
+- Gradients can keep their shading in Color Roles, Build Icon has a library of your own background shapes, and Pictogram is translated into Spanish, German, French and Brazilian Portuguese
+
 * Sat Dec 19 2026 nykouu <nykouu@users.noreply.github.com> - 0.1.0-1
 - First release: icon packs and cursor themes, accent versions, icons built from a logo, and icons that follow the color scheme
