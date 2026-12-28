@@ -29,8 +29,9 @@ jobs:
       - name: Translations
         run: |
           for po in po/*.po; do msgfmt --check -o /dev/null "$po"; done
+          cp po/pictogram.pot "$RUNNER_TEMP/pictogram.pot"
           python3 po/extract.py
-          git diff --exit-code po/pictogram.pot || { echo "po/pictogram.pot is out of date: run python3 po/extract.py" >&2; exit 1; }
+          cmp -s po/pictogram.pot "$RUNNER_TEMP/pictogram.pot" || { diff -u "$RUNNER_TEMP/pictogram.pot" po/pictogram.pot | head -40; echo "po/pictogram.pot is out of date: run python3 po/extract.py" >&2; exit 1; }
       - name: The Flatpak's list of crates matches Cargo.lock
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
